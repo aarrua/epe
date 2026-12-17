@@ -11,7 +11,9 @@ Descomprimirlo y trabajar desde esa carpeta.
 
 ## Instalación (Windows, sin permisos de administrador)
 
-1. Instalar **Python Install Manager** (Microsoft Store, o el MSIX de python.org/downloads).
+1. Instalar **Python Install Manager**: desde la
+   [página de descarga](https://www.python.org/downloads/release/pymanager-265/), en la tabla *Files*,
+   bajar **Installer (MSIX)** (no el paquete MSI) y abrirlo. También está en Microsoft Store.
 2. En una consola nueva:
 
 ```
@@ -26,6 +28,11 @@ py -m pip install --user -r requirements.txt
 ```
 
 Se necesita Google Chrome instalado.
+
+## Herramientas opcionales (sin permisos de administrador)
+
+- [Visual Studio Code](https://code.visualstudio.com/download): elegir **User Installer**.
+- [GitHub Desktop](https://desktop.github.com/download/): se instala para el usuario actual e incluye Git.
 
 ## Uso
 
