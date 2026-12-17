@@ -1,0 +1,12 @@
+# Datos de clientes: nunca se suben
+clientes.txt
+clientes*.csv
+resultados*.csv
+*.xlsx
+# Capturas y páginas guardadas de la intranet
+*.png
+*.jpg
+*.html
+# Python
+__pycache__/
+.venv/
