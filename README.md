@@ -3,12 +3,6 @@
 Toma una lista de IDs de cliente, los busca en la intranet y registra si cada uno
 está vinculado o desvinculado. Reemplaza el uso de Macro Recorder.
 
-## Descarga
-
-[Descargar el proyecto (ZIP)](https://github.com/aarrua/epe/archive/refs/heads/main.zip)
-
-Descomprimirlo y trabajar desde esa carpeta.
-
 ## Instalación (Windows, sin permisos de administrador)
 
 1. Instalar **Python Install Manager**: desde la
@@ -29,23 +23,21 @@ py -m pip install --user -r requirements.txt
 
 Se necesita Google Chrome instalado.
 
-## Herramientas opcionales (sin permisos de administrador)
+## Obtener el proyecto y editarlo
 
-- [Visual Studio Code](https://code.visualstudio.com/download): elegir **User Installer**.
-- [GitHub Desktop](https://desktop.github.com/download/): se instala para el usuario actual e incluye Git.
+Ver [docs/entorno.md](docs/entorno.md): GitHub Desktop, VS Code y Git.
 
 ## Uso
 
 1. Crear `clientes.txt` en la carpeta del proyecto, con un ID por línea y sin título.
-2. Probar que el navegador abre la intranet (opcional): `py prueba.py`
-3. Ejecutar:
+2. Ejecutar:
 
 ```
 py verificar.py
 ```
 
-4. Iniciar sesión a mano, ir al buscador y apretar Enter en la consola.
-5. Importar `resultados.csv` en la planilla.
+3. Iniciar sesión a mano, ir al buscador y apretar Enter en la consola.
+4. Importar `resultados.csv` en la planilla.
 
 **Atención:** cada ejecución sobrescribe `resultados.csv`.
 
@@ -62,6 +54,7 @@ Tras 5 errores de lectura seguidos, el programa se detiene.
 
 ## Documentación
 
+- [docs/entorno.md](docs/entorno.md): preparación de la PC
 - [CHANGELOG.md](CHANGELOG.md): cambios por versión
 - [docs/adr](docs/adr): decisiones y sus motivos
 - [AGENTS.md](AGENTS.md): guía para asistentes de IA (`CLAUDE.md` y `GEMINI.md` la importan)

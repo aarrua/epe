@@ -5,13 +5,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Agregado
-- Enlace de descarga de Python y herramientas opcionales en el README.
-- Link de descarga en el README.
-- README, CLAUDE.md, CHANGELOG, ADR 0001 a 0003, `requirements.txt` y `.gitignore`.
-- `AGENTS.md` como guía única para asistentes de IA, `GEMINI.md` y ADR 0004.
+- README, CHANGELOG, ADR 0001 a 0004, `requirements.txt` y `.gitignore`.
+- `AGENTS.md` como guía única para asistentes de IA; `CLAUDE.md` y `GEMINI.md` la importan.
+- `docs/entorno.md`: GitHub Desktop, VS Code y Git.
 
-### Cambiado
-- `CLAUDE.md` pasa a importar `AGENTS.md`.
+### Eliminado
+- `prueba.py`: era una comprobación inicial de la instalación (queda en el historial).
 
 ## [0.2.0] - 2026-12-16
 
