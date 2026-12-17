@@ -21,11 +21,10 @@ py --version
 py -m pip install --user -r requirements.txt
 ```
 
-Se necesita Google Chrome instalado.
+## Herramientas opcionales (sin permisos de administrador)
 
-## Obtener el proyecto y editarlo
-
-Ver [docs/entorno.md](docs/entorno.md): GitHub Desktop, VS Code y Git.
+- [Visual Studio Code](https://code.visualstudio.com/download): elegir **User Installer**.
+- [GitHub Desktop](https://desktop.github.com/download/): se instala para el usuario actual e incluye Git.
 
 ## Uso
 
@@ -54,7 +53,6 @@ Tras 5 errores de lectura seguidos, el programa se detiene.
 
 ## Documentación
 
-- [docs/entorno.md](docs/entorno.md): preparación de la PC
 - [CHANGELOG.md](CHANGELOG.md): cambios por versión
 - [docs/adr](docs/adr): decisiones y sus motivos
 - [AGENTS.md](AGENTS.md): guía para asistentes de IA (`CLAUDE.md` y `GEMINI.md` la importan)
