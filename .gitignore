@@ -1,12 +1,33 @@
-# Datos de clientes: nunca se suben
+# Configuración y credenciales locales: nunca se suben
+config.local.json
+credentials.json
+token.json
+storage_state*.json
+.env
+.env.*
+
+# Perfiles de navegador y sesiones
+chrome_profile/
+perfil_chrome/
+
+# Datos de clientes y salidas locales: nunca se suben
 clientes.txt
 clientes*.csv
 resultados*.csv
+prueba*.csv
+*_anterior_*.csv
 *.xlsx
-# Capturas y páginas guardadas de la intranet
+
+# Capturas, páginas guardadas y logs locales
 *.png
 *.jpg
 *.html
-# Python
+logs/
+*.log
+*.tmp
+*.bak
+
+# Python y herramientas de prueba
 __pycache__/
 .venv/
+.pytest_cache/

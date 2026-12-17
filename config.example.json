@@ -1,0 +1,13 @@
+{
+  "normalizer": {
+    "url": "",
+    "api_url": "",
+    "usuario": "",
+    "clave": ""
+  },
+  "sitegis": {
+    "url": "",
+    "usuario": "",
+    "clave": ""
+  }
+}
