@@ -1,4 +1,4 @@
-import csv, re
+import csv, re, time
 from playwright.sync_api import sync_playwright
 
 with open("clientes.txt", encoding="utf-8-sig") as f:
@@ -13,7 +13,8 @@ with sync_playwright() as p, open("resultados.csv", "w", newline="", encoding="u
     escritor.writerow(["id", "estado"])
     errores_seguidos = 0
 
-    for id_cliente in ids:
+    inicio = time.time()
+    for numero, id_cliente in enumerate(ids, start=1):
         try:
             pagina.fill('input[formcontrolname="fsClientId"]', id_cliente)
             pagina.click("#btnBuscar")
@@ -40,7 +41,12 @@ with sync_playwright() as p, open("resultados.csv", "w", newline="", encoding="u
 
         escritor.writerow([id_cliente, estado])
         salida.flush()
-        print(id_cliente, estado)
+        transcurrido = time.time() - inicio
+        promedio = transcurrido / numero
+        falta = promedio * (len(ids) - numero)
+        print(f"[{numero}/{len(ids)}] {numero / len(ids):.0%}  {id_cliente}: {estado}  |  "
+              f"van {time.strftime('%H:%M:%S', time.gmtime(transcurrido))}, "
+              f"faltan aprox. {time.strftime('%H:%M:%S', time.gmtime(falta))}")
 
         if errores_seguidos == 5:
             print("5 errores seguidos: freno para que revisen la página.")
