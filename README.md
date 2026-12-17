@@ -51,7 +51,7 @@ Tras 5 errores de lectura seguidos, el programa se detiene.
 
 - [CHANGELOG.md](CHANGELOG.md): cambios por versión
 - [docs/adr](docs/adr): decisiones y sus motivos
-- [CLAUDE.md](CLAUDE.md): guía para trabajar con Claude
+- [AGENTS.md](AGENTS.md): guía para asistentes de IA (`CLAUDE.md` y `GEMINI.md` la importan)
 
 ## Datos
 
