@@ -3,6 +3,12 @@
 Toma una lista de IDs de cliente, los busca en la intranet y registra si cada uno
 está vinculado o desvinculado. Reemplaza el uso de Macro Recorder.
 
+## Descarga
+
+[Descargar el proyecto (ZIP)](https://github.com/aarrua/epe/archive/refs/heads/main.zip)
+
+Descomprimirlo y trabajar desde esa carpeta.
+
 ## Instalación (Windows, sin permisos de administrador)
 
 1. Instalar **Python Install Manager** (Microsoft Store, o el MSIX de python.org/downloads).

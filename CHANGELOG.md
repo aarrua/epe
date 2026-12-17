@@ -5,6 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Agregado
+- Link de descarga en el README.
 - README, CLAUDE.md, CHANGELOG, ADR 0001 a 0003, `requirements.txt` y `.gitignore`.
 - `AGENTS.md` como guía única para asistentes de IA, `GEMINI.md` y ADR 0004.
 
