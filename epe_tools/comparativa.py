@@ -14,6 +14,7 @@ from epe_tools.fuentes import (
 )
 
 ESTADOS_VINCULACION_VALIDOS = ("VINCULADO", "DESVINCULADO")
+ESTADO_SITEGIS_NO_ENCONTRADO = "REVISAR (no encontrado)"
 
 DECISION_ERROR_COMERCIAL = "ERROR_COMERCIAL"
 
@@ -128,6 +129,10 @@ def evaluar_comparativa_registro(
     sg_ficha_did = _normalizar_id_distrito(sg.get("ficha_id_distrito"))
     coincide_mapa = _limpiar(sg.get("coincide_distrito")).upper()
 
+    sin_registro_sg_desvinculado = (
+        est_norm == "DESVINCULADO" and est_sg == ESTADO_SITEGIS_NO_ENCONTRADO
+    )
+
     coincide_vinc = ""
     coincide_ficha = ""
 
@@ -140,16 +145,20 @@ def evaluar_comparativa_registro(
     elif est_norm not in ESTADOS_VINCULACION_VALIDOS:
         decision = "REVISAR_INCOMPLETO"
         motivo = f"Estado no concluyente en Normalizer: {est_norm or 'VACIO'}"
-    elif est_sg not in ESTADOS_VINCULACION_VALIDOS:
+    elif est_sg not in ESTADOS_VINCULACION_VALIDOS and not sin_registro_sg_desvinculado:
         decision = "REVISAR_INCOMPLETO"
         motivo = f"Estado no concluyente en SiteGIS: {est_sg or 'VACIO'}"
     elif es_error_comercial(estado_intranet):
-        coincide_vinc = "SI" if est_norm == est_sg else "NO"
+        coincide_vinc = (
+            "SI" if est_norm == est_sg else ("NO" if est_sg in ESTADOS_VINCULACION_VALIDOS else "")
+        )
         if est_norm == "VINCULADO" and est_sg == "VINCULADO" and norm_did and sg_ficha_did:
             coincide_ficha = "SI" if norm_did == sg_ficha_did else "NO"
         decision = DECISION_ERROR_COMERCIAL
         extras: list[str] = []
-        if est_norm != est_sg:
+        if est_sg == ESTADO_SITEGIS_NO_ENCONTRADO:
+            extras.append("sin registro en SiteGIS")
+        elif est_norm != est_sg:
             extras.append(f"vinculación difiere ({est_norm} vs {est_sg})")
         if coincide_ficha == "NO":
             extras.append(f"ficha difiere ({norm_did} vs {sg_ficha_did})")
@@ -158,9 +167,15 @@ def evaluar_comparativa_registro(
         sufijo = f" [{'; '.join(extras)}]" if extras else ""
         motivo = f"Error de Comercial: {estado_intranet}{sufijo}"
     elif es_error_intranet_desconocido(estado_intranet):
-        coincide_vinc = "SI" if est_norm == est_sg else "NO"
+        coincide_vinc = (
+            "SI" if est_norm == est_sg else ("NO" if est_sg in ESTADOS_VINCULACION_VALIDOS else "")
+        )
         decision = "REVISAR_INCOMPLETO"
         motivo = f"Error no catalogado en Normalizer: {estado_intranet}"
+    elif sin_registro_sg_desvinculado:
+        coincide_vinc = ""
+        decision = "OMITIR_DESVINCULADO"
+        motivo = "Desvinculado en Normalizer y sin registro en SiteGIS"
     elif est_norm != est_sg:
         coincide_vinc = "NO"
         decision = "REVISAR_CONFLICTO_VINCULACION"

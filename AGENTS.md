@@ -17,7 +17,7 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
 ## Estado actual
 
 - Rama `feature/estado_cliente`: consulta API por lotes de Normalizer validada en vivo (715 clientes sin `REVISAR`), commiteada y pusheada (`33b1486`).
-- Rama `feature/chequeo_distrito` (creada desde `feature/estado_cliente`): `epe_tools/sitegis.py`, `epe_tools/comparativa.py`, `verificar_mapa.py`, tests offline (34/34 OK) y ADR `0007` listos; **pendiente de prueba real** en vivo contra SiteGIS antes de mergear primero `feature/estado_cliente` → `main` y luego `feature/chequeo_distrito` → `main`.
+- Rama `feature/chequeo_distrito` (creada desde `feature/estado_cliente`): `epe_tools/sitegis.py`, `epe_tools/comparativa.py`, `verificar_mapa.py`, ADRs `0007`–`0009` y tests offline (45/45 OK) listos; validada en vivo sobre 715 clientes (`660 LISTO_CALCULAR_ALTURA`, `32 OMITIR_DESVINCULADO`, `22 ERROR_COMERCIAL`, `1 CAMBIO_DISTRITO`, `0 REVISAR_*`). Pendiente mergear primero `feature/estado_cliente` → `main` y luego `feature/chequeo_distrito` → `main`.
 - **Ramas planificadas a futuro:** `feature/calculo_altura`, `feature/normalizar`, `feature/sync_sheets` y `feature/app_escritorio`.
 
 ## Comandos
@@ -38,7 +38,7 @@ py -m unittest discover -s tests -v                                            #
 - `tests/`: pruebas unitarias offline (`unittest`) con datos ficticios
 - `Silvio/EPE/`: scripts originales de referencia (no modificar mientras Silvio desarrolla `calcular_alturas.py`)
 - `docs/entorno.md`: preparación de la PC
-- `docs/adr/`: registros de decisiones (`0001` a `0008`)
+- `docs/adr/`: registros de decisiones (`0001` a `0009`)
 
 ## Reglas
 

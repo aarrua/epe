@@ -189,7 +189,7 @@ Flags principales de `verificar_mapa.py`:
 |---|---|---|
 | `LISTO_CALCULAR_ALTURA` | Ambos `VINCULADO`, `distrito_id` de Normalizer == `ficha_id_distrito` de SiteGIS y `coincide_distrito == "SI"` | Pasar al módulo de cálculo de altura (`calcular_alturas.py`) |
 | `CAMBIO_DISTRITO` | Ambos `VINCULADO`, ficha coincide y en SiteGIS `coincide_distrito == "NO"` | Gestionar cambio de distrito antes de calcular altura |
-| `OMITIR_DESVINCULADO` | Ambos `DESVINCULADO` | Separar (no entra al cálculo de altura) |
+| `OMITIR_DESVINCULADO` | Ambos `DESVINCULADO`, o `DESVINCULADO` en Normalizer y `REVISAR (no encontrado)` confirmado por SiteGIS | Separar (no entra al cálculo de altura) |
 | `REVISAR_CONFLICTO_VINCULACION` | Una fuente dice `VINCULADO` y la otra `DESVINCULADO` | Revisión manual |
 | `REVISAR_CONFLICTO_FICHA` | Ambos `VINCULADO`, pero falta `distrito_id` de ficha o Normalizer y SiteGIS difieren en distrito de ficha | Revisar inconsistencia administrativa |
 | `ERROR_COMERCIAL` | `estado_intranet` informa alguno de los tres errores conocidos de Comercial (baja en Comercial, código de calle de otro distrito o calle no encontrada en Comercial) | Reportar/derivar como Error de Comercial (no pasa a cálculo de altura) |
@@ -216,7 +216,7 @@ py -m unittest discover -s tests -v
 ## Documentación
 
 - [CHANGELOG.md](CHANGELOG.md): cambios por versión
-- [docs/adr](docs/adr): decisiones y sus motivos (`0001` a `0008`)
+- [docs/adr](docs/adr): decisiones y sus motivos (`0001` a `0009`)
 - [docs/entorno.md](docs/entorno.md): preparación de la PC con GitHub Desktop y VS Code
 - [AGENTS.md](AGENTS.md): guía para asistentes de IA (`CLAUDE.md` y `GEMINI.md` la importan)
 

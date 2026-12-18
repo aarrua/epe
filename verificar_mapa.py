@@ -242,6 +242,12 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"No se encontró el archivo --normalizer-csv: {ruta_norm}")
                     return 1
                 por_id_norm = cargar_csv_por_id(ruta_norm, delimitador=None)
+                if not por_id_norm:
+                    print(
+                        f"El archivo --normalizer-csv '{ruta_norm}' no contiene registros válidos "
+                        "(está vacío o falta la columna 'id')."
+                    )
+                    return 1
                 print(f"Normalizer cargado desde '{ruta_norm}' ({len(por_id_norm)} registros).")
             else:
                 columnas_norm = construir_columnas_salida(args.caso)
