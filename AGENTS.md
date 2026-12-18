@@ -38,7 +38,7 @@ py -m unittest discover -s tests -v                                            #
 - `tests/`: pruebas unitarias offline (`unittest`) con datos ficticios
 - `Silvio/EPE/`: scripts originales de referencia (no modificar mientras Silvio desarrolla `calcular_alturas.py`)
 - `docs/entorno.md`: preparación de la PC
-- `docs/adr/`: registros de decisiones (`0001` a `0007`)
+- `docs/adr/`: registros de decisiones (`0001` a `0008`)
 
 ## Reglas
 

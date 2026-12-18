@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import unicodedata
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -13,6 +14,14 @@ from epe_tools.fuentes import (
 )
 
 ESTADOS_VINCULACION_VALIDOS = ("VINCULADO", "DESVINCULADO")
+
+DECISION_ERROR_COMERCIAL = "ERROR_COMERCIAL"
+
+MENSAJES_ERROR_COMERCIAL: tuple[str, ...] = (
+    "el usuario ya habia sido dado de baja en comercial",
+    "el codigo de calle pertenece a un distrito distinto que el cliente",
+    "no se encontro la calle en comercial",
+)
 
 COLUMNAS_COMPARATIVA: tuple[str, ...] = (
     "id",
@@ -59,6 +68,30 @@ def _normalizar_id_distrito(valor: Any) -> str:
     return "" if texto in ("", "0") else texto
 
 
+def _normalizar_texto_comparacion(valor: Any) -> str:
+    """Pasa a minúsculas, quita tildes y colapsa espacios para comparar mensajes."""
+    texto = " ".join(_limpiar(valor).lower().split())
+    return "".join(
+        ch for ch in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(ch)
+    )
+
+
+def es_error_comercial(estado_intranet: Any) -> bool:
+    """Indica si estado_intranet corresponde a un error catalogado de Comercial."""
+    normalizado = _normalizar_texto_comparacion(estado_intranet)
+    if not normalizado:
+        return False
+    return any(patron in normalizado for patron in MENSAJES_ERROR_COMERCIAL)
+
+
+def es_error_intranet_desconocido(estado_intranet: Any) -> bool:
+    """Detecta otros mensajes que comienzan con ERROR en Normalizer."""
+    normalizado = _normalizar_texto_comparacion(estado_intranet)
+    if not normalizado or es_error_comercial(estado_intranet):
+        return False
+    return normalizado.startswith("error:") or normalizado.startswith("error ")
+
+
 def cargar_csv_por_id(
     ruta: str | Path,
     *,
@@ -90,6 +123,7 @@ def evaluar_comparativa_registro(
     caso_val = _limpiar(norm.get("caso")) or _limpiar(caso)
     est_norm = _limpiar(norm.get("estado"))
     est_sg = _limpiar(sg.get("estado"))
+    estado_intranet = _limpiar(norm.get("estado_intranet"))
     norm_did = _normalizar_id_distrito(norm.get("distrito_id"))
     sg_ficha_did = _normalizar_id_distrito(sg.get("ficha_id_distrito"))
     coincide_mapa = _limpiar(sg.get("coincide_distrito")).upper()
@@ -109,6 +143,24 @@ def evaluar_comparativa_registro(
     elif est_sg not in ESTADOS_VINCULACION_VALIDOS:
         decision = "REVISAR_INCOMPLETO"
         motivo = f"Estado no concluyente en SiteGIS: {est_sg or 'VACIO'}"
+    elif es_error_comercial(estado_intranet):
+        coincide_vinc = "SI" if est_norm == est_sg else "NO"
+        if est_norm == "VINCULADO" and est_sg == "VINCULADO" and norm_did and sg_ficha_did:
+            coincide_ficha = "SI" if norm_did == sg_ficha_did else "NO"
+        decision = DECISION_ERROR_COMERCIAL
+        extras: list[str] = []
+        if est_norm != est_sg:
+            extras.append(f"vinculación difiere ({est_norm} vs {est_sg})")
+        if coincide_ficha == "NO":
+            extras.append(f"ficha difiere ({norm_did} vs {sg_ficha_did})")
+        if coincide_mapa == "NO":
+            extras.append("distrito mapa difiere de ficha")
+        sufijo = f" [{'; '.join(extras)}]" if extras else ""
+        motivo = f"Error de Comercial: {estado_intranet}{sufijo}"
+    elif es_error_intranet_desconocido(estado_intranet):
+        coincide_vinc = "SI" if est_norm == est_sg else "NO"
+        decision = "REVISAR_INCOMPLETO"
+        motivo = f"Error no catalogado en Normalizer: {estado_intranet}"
     elif est_norm != est_sg:
         coincide_vinc = "NO"
         decision = "REVISAR_CONFLICTO_VINCULACION"
@@ -150,7 +202,7 @@ def evaluar_comparativa_registro(
         "estado_normalizer": est_norm,
         "estado_sitegis": est_sg,
         "coincide_vinculacion": coincide_vinc,
-        "estado_intranet": _limpiar(norm.get("estado_intranet")),
+        "estado_intranet": estado_intranet,
         "normalizado": _limpiar(norm.get("normalizado")),
         "calle": _limpiar(norm.get("calle")),
         "altura": _limpiar(norm.get("altura")),

@@ -192,7 +192,8 @@ Flags principales de `verificar_mapa.py`:
 | `OMITIR_DESVINCULADO` | Ambos `DESVINCULADO` | Separar (no entra al cálculo de altura) |
 | `REVISAR_CONFLICTO_VINCULACION` | Una fuente dice `VINCULADO` y la otra `DESVINCULADO` | Revisión manual |
 | `REVISAR_CONFLICTO_FICHA` | Ambos `VINCULADO`, pero falta `distrito_id` de ficha o Normalizer y SiteGIS difieren en distrito de ficha | Revisar inconsistencia administrativa |
-| `REVISAR_INCOMPLETO` | Falta registro en alguna fuente, estado no concluyente (`REVISAR`/`ERROR`/vacío) o sin confirmación en mapa | Reintentar o verificar manualmente |
+| `ERROR_COMERCIAL` | `estado_intranet` informa alguno de los tres errores conocidos de Comercial (baja en Comercial, código de calle de otro distrito o calle no encontrada en Comercial) | Reportar/derivar como Error de Comercial (no pasa a cálculo de altura) |
+| `REVISAR_INCOMPLETO` | Falta registro en alguna fuente, estado no concluyente (`REVISAR`/`ERROR`/vacío), otro `ERROR:` no catalogado en `estado_intranet` o sin confirmación en mapa | Reintentar o verificar manualmente |
 
 ---
 
@@ -215,7 +216,7 @@ py -m unittest discover -s tests -v
 ## Documentación
 
 - [CHANGELOG.md](CHANGELOG.md): cambios por versión
-- [docs/adr](docs/adr): decisiones y sus motivos (`0001` a `0007`)
+- [docs/adr](docs/adr): decisiones y sus motivos (`0001` a `0008`)
 - [docs/entorno.md](docs/entorno.md): preparación de la PC con GitHub Desktop y VS Code
 - [AGENTS.md](AGENTS.md): guía para asistentes de IA (`CLAUDE.md` y `GEMINI.md` la importan)
 
