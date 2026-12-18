@@ -6,7 +6,7 @@ import csv
 import os
 import time
 from pathlib import Path
-from typing import Any, Protocol, Sequence
+from typing import Any, Callable, Protocol, Sequence
 
 CODIFICACIONES_ENTRADA = ("utf-8-sig", "utf-8", "windows-1252")
 NOMBRES_COLUMNA_ID_POR_DEFECTO = ("id", "id_cliente", "cliente_id", "cliente", "nis", "suministro")
@@ -211,6 +211,7 @@ def cargar_progreso_csv(
     columnas: Sequence[str],
     *,
     delimitador: str = ";",
+    es_reintentable: Callable[[dict[str, str]], bool] | None = None,
 ) -> tuple[set[str], bool, int, Path | None]:
     """Lee resultados previos, respalda si cambió el esquema y limpia errores atómicamente."""
     destino = Path(ruta)
@@ -226,6 +227,7 @@ def cargar_progreso_csv(
         os.replace(destino, backup)
         return set(), True, 0, backup
 
+    criterio_reintento = es_reintentable or es_fila_reintentable
     ya_procesados: set[str] = set()
     filas_validas: list[dict[str, Any]] = []
     reintentables = 0
@@ -234,7 +236,7 @@ def cargar_progreso_csv(
         cid = (fila.get("id") or "").strip()
         if not cid:
             continue
-        if es_fila_reintentable(fila):
+        if criterio_reintento(fila):
             reintentables += 1
         else:
             filas_validas.append(fila)
@@ -278,11 +280,13 @@ class DestinoCsvLocal:
         *,
         delimitador: str = ";",
         sobrescribir: bool = False,
+        es_reintentable: Callable[[dict[str, str]], bool] | None = None,
     ) -> None:
         self.ruta = Path(ruta)
         self.columnas = list(columnas)
         self.delimitador = delimitador
         self.sobrescribir = sobrescribir
+        self.es_reintentable = es_reintentable
         self._archivo = None
         self._escritor: csv.DictWriter | None = None
         self.reintentables_limpiados = 0
@@ -298,6 +302,7 @@ class DestinoCsvLocal:
             self.ruta,
             self.columnas,
             delimitador=self.delimitador,
+            es_reintentable=self.es_reintentable,
         )
         self.reintentables_limpiados = limpiados
         self.backup_creado = backup

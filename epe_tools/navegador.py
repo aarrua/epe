@@ -64,10 +64,30 @@ def _hay_captcha_o_2fa(pagina: Page) -> bool:
     return _primer_visible(pagina, SELECTORES_CAPTCHA_O_2FA) is not None
 
 
-def _esta_en_buscador(pagina: Page, timeout_ms: int = 2000) -> bool:
-    """Verifica si el buscador de clientes ya está visible."""
+def _esta_listo(
+    pagina: Page,
+    *,
+    selector_listo: str = SELECTOR_BUSCADOR,
+    verificar_listo_fn: Callable[[Page], bool] | None = None,
+    timeout_ms: int = 2000,
+) -> bool:
+    """Verifica si la aplicación destino ya terminó de cargar tras el login."""
+    if verificar_listo_fn is not None:
+        pasos = max(1, timeout_ms // 250)
+        for _ in range(pasos):
+            try:
+                if verificar_listo_fn(pagina):
+                    return True
+            except Exception:
+                pass
+            try:
+                pagina.wait_for_timeout(250)
+            except Exception:
+                break
+        return False
+
     try:
-        pagina.locator(SELECTOR_BUSCADOR).first.wait_for(state="visible", timeout=timeout_ms)
+        pagina.locator(selector_listo).first.wait_for(state="visible", timeout=timeout_ms)
         return True
     except Exception:
         return False
@@ -78,6 +98,8 @@ def _intentar_login_automatico(
     usuario: str,
     clave: str,
     *,
+    selector_listo: str = SELECTOR_BUSCADOR,
+    verificar_listo_fn: Callable[[Page], bool] | None = None,
     timeout_login_ms: int = 8000,
 ) -> tuple[bool, str]:
     """Intenta completar un formulario de login estándar si está visible."""
@@ -101,13 +123,18 @@ def _intentar_login_automatico(
     else:
         campo_clave.press("Enter")
 
-    if _esta_en_buscador(pagina, timeout_ms=timeout_login_ms):
+    if _esta_listo(
+        pagina,
+        selector_listo=selector_listo,
+        verificar_listo_fn=verificar_listo_fn,
+        timeout_ms=timeout_login_ms,
+    ):
         return True, "Sesión iniciada automáticamente."
 
     if _hay_captcha_o_2fa(pagina):
         return False, "La aplicación pidió captcha o verificación en dos pasos."
 
-    return False, "No se confirmó el acceso al buscador tras intentar iniciar sesión."
+    return False, "No se confirmó el acceso tras intentar iniciar sesión."
 
 
 def preparar_sesion_pagina(
@@ -115,6 +142,9 @@ def preparar_sesion_pagina(
     config_servicio: dict[str, Any],
     *,
     login_manual: bool = False,
+    selector_listo: str = SELECTOR_BUSCADOR,
+    verificar_listo_fn: Callable[[Page], bool] | None = None,
+    mensaje_manual: str = "Iniciá sesión, andá al buscador de clientes y apretá Enter acá...",
     input_fn: Callable[[str], str] = input,
     notificar_fn: Callable[[str], None] = print,
 ) -> None:
@@ -126,21 +156,36 @@ def preparar_sesion_pagina(
     if url:
         pagina.goto(url, wait_until="domcontentloaded")
 
-    if _esta_en_buscador(pagina, timeout_ms=2500):
+    if _esta_listo(
+        pagina,
+        selector_listo=selector_listo,
+        verificar_listo_fn=verificar_listo_fn,
+        timeout_ms=2500,
+    ):
         return
 
     if not login_manual and usuario and clave:
         try:
-            # Da un breve margen a que Angular monte el formulario de login si corresponde
             try:
                 pagina.locator(SELECTOR_PASSWORD).first.wait_for(state="visible", timeout=2500)
             except PlaywrightTimeoutError:
                 pass
 
-            if _esta_en_buscador(pagina, timeout_ms=500):
+            if _esta_listo(
+                pagina,
+                selector_listo=selector_listo,
+                verificar_listo_fn=verificar_listo_fn,
+                timeout_ms=500,
+            ):
                 return
 
-            ok, motivo = _intentar_login_automatico(pagina, usuario, clave)
+            ok, motivo = _intentar_login_automatico(
+                pagina,
+                usuario,
+                clave,
+                selector_listo=selector_listo,
+                verificar_listo_fn=verificar_listo_fn,
+            )
             if ok:
                 notificar_fn(motivo)
                 return
@@ -148,7 +193,7 @@ def preparar_sesion_pagina(
         except Exception as exc:
             notificar_fn(f"Login automático falló ({exc}); se pasa a login manual.")
 
-    input_fn("Iniciá sesión, andá al buscador de clientes y apretá Enter acá...")
+    input_fn(mensaje_manual)
 
 
 def configurar_entorno_certificados_sistema() -> str:
