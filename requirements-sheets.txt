@@ -1,0 +1,5 @@
+# Dependencias opcionales para sincronizar con Google Sheets (sincronizar_sheets.py).
+# Instalar con: py -m pip install --user -r requirements-sheets.txt
+google-api-python-client
+google-auth
+google-auth-oauthlib
