@@ -17,6 +17,57 @@ from epe_tools.normalizer_api import (
     parsear_respuesta_lote,
 )
 
+
+def _limpiar_sesion_normalizer(
+    pagina: Any,
+    config_normalizer: dict[str, Any],
+    *,
+    notificar_fn: Callable[[str], None] = print,
+) -> None:
+    """Limpia almacenamiento web y cookies del origen de Normalizer para forzar un login limpio."""
+    evaluar = getattr(pagina, "evaluate", None)
+    if callable(evaluar):
+        try:
+            evaluar(
+                """() => {
+                    try { window.localStorage.clear(); } catch (e) {}
+                    try { window.sessionStorage.clear(); } catch (e) {}
+                }"""
+            )
+        except Exception as exc:
+            notificar_fn(
+                f"Advertencia: no se pudo limpiar el almacenamiento local de Normalizer ({exc})."
+            )
+
+    contexto = getattr(pagina, "context", None)
+    limpiar_cookies = getattr(contexto, "clear_cookies", None) if contexto is not None else None
+    if callable(limpiar_cookies):
+        from urllib.parse import urlparse
+
+        url_pagina = getattr(pagina, "url", "")
+        candidatos = (
+            config_normalizer.get("url", ""),
+            config_normalizer.get("api_url", ""),
+            url_pagina if isinstance(url_pagina, str) else "",
+        )
+        dominios: list[str] = []
+        for candidato in candidatos:
+            texto = str(candidato or "").strip()
+            if not texto:
+                continue
+            host = urlparse(texto).hostname
+            if host and host not in dominios:
+                dominios.append(host)
+
+        for host in dominios:
+            try:
+                limpiar_cookies(domain=host)
+            except Exception as exc:
+                notificar_fn(
+                    f"Advertencia: no se pudieron limpiar cookies de {host} ({exc})."
+                )
+
+
 SELECTORES_ESTADO_CLIENTE: dict[str, Any] = {
     "campo_id": 'input[formcontrolname="fsClientId"]',
     "boton_buscar": "#btnBuscar",
@@ -399,7 +450,13 @@ def _ejecutar_modo_api(
             )
 
         def reautenticar() -> tuple[str, str]:
+            token_anterior = captura.token
             captura.invalidar_token()
+            _limpiar_sesion_normalizer(
+                pagina,
+                config_normalizer,
+                notificar_fn=notificar_fn,
+            )
             pagina.reload(wait_until="domcontentloaded")
             preparar_sesion_pagina(
                 pagina,
@@ -408,11 +465,16 @@ def _ejecutar_modo_api(
                 input_fn=input_fn,
                 notificar_fn=notificar_fn,
             )
-            return captura.asegurar_captura(
+            endpoint_nuevo, token_nuevo = captura.asegurar_captura(
                 pagina,
                 id_disparador,
                 timeout_ms=opciones.timeout_ms,
             )
+            if token_anterior and token_nuevo == token_anterior:
+                notificar_fn(
+                    "Advertencia: tras reautenticar se recapturó el mismo token de sesión."
+                )
+            return endpoint_nuevo, token_nuevo
 
         try:
             registros = consultar_lote_con_resiliencia(
