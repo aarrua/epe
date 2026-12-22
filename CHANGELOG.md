@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Corregido
+- `epe_tools/estado_cliente.py`: al reautenticar tras `HTTP 401`/`403`/HTML, limpia `localStorage`, `sessionStorage` y cookies del dominio de Normalizer antes de recargar, evitando recapturar el mismo token vencido desde el perfil persistente de Chrome.
+
 ### Agregado
 - `epe_tools/sitegis.py`: auditoría secuencial en SiteGIS/CROMO migrada y endurecida desde `Silvio/EPE/automatizar_mapa_rapido.py` (sin tocar `Silvio/EPE/`), con validación exacta de ID, clasificación conservadora de `vinculacion`, eliminación de globales compartidas en JSONP, detección de HTML/`401`/`403`/`parsererror` como sesión vencida con reintento del mismo ID, backoff exponencial y salida compatible de 14 columnas (`resultados_mapa.csv`).
 - `epe_tools/comparativa.py`: módulo puro sin Playwright para cruzar Normalizer y SiteGIS por `id`, aplicar la matriz conservadora de `decision` (incluyendo `ERROR_COMERCIAL` para los tres errores conocidos de Comercial y `REVISAR_INCOMPLETO` ante otros `ERROR:` no catalogados en `estado_intranet`) y escribir `resultados_comparativa.csv` (28 columnas, `utf-8-sig`, `;`, escritura atómica).
