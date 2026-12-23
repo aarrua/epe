@@ -219,9 +219,14 @@ def abrir_sesion_chrome(
             channel="chrome",
             headless=headless,
             ignore_https_errors=ignore_https_errors,
+            # Si no, ante Ctrl+C el driver mata a Chrome antes de que se pueda cerrar en orden
+            handle_sigint=False,
         )
         try:
             pagina = contexto.pages[0] if contexto.pages else contexto.new_page()
             yield contexto, pagina
         finally:
-            contexto.close()
+            try:
+                contexto.close()
+            except Exception:
+                pass  # Chrome ya se cerró: no tapar el motivo original con un error de cierre

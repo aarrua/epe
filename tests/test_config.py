@@ -12,6 +12,8 @@ from unittest.mock import patch
 from epe_tools.config import (
     ConfigError,
     asegurar_config_servicio,
+    asegurar_url_servicio,
+    guardar_accesos,
     cargar_config,
     config_servicio_completa,
     guardar_config,
@@ -30,6 +32,14 @@ class TestConfig(unittest.TestCase):
                 {
                     "normalizer": {"url": "", "api_url": "", "usuario": "", "clave": ""},
                     "sitegis": {"url": "", "usuario": "", "clave": ""},
+                    "cromo": {"url": ""},
+                    "reportes": {"url": ""},
+                    "coordinacion": {
+                        "carpeta": "",
+                        "alias": "",
+                        "latido_s": "30",
+                        "vencimiento_s": "180",
+                    },
                 },
             )
             self.assertFalse(config_servicio_completa(cfg, "normalizer"))
@@ -110,6 +120,36 @@ class TestConfig(unittest.TestCase):
             self.assertEqual(cfg3["normalizer"]["url"], "https://intranet.ejemplo.local")
             self.assertEqual(cfg3["normalizer"]["usuario"], "usuario_nuevo")
             self.assertEqual(cfg3["normalizer"]["clave"], "clave_nueva")
+
+    def test_asegurar_url_pide_solo_la_url_y_conserva_el_resto(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = Path(tmp) / "config.local.json"
+            guardar_config({"normalizer": {"usuario": "operador_demo"}}, ruta)
+            with self.assertRaises(ConfigError):
+                asegurar_url_servicio("reportes", ruta, input_fn=lambda _: "")
+            asegurar_url_servicio("reportes", ruta, input_fn=lambda _: "https://reportes.ejemplo.local")
+            cfg, _ = asegurar_url_servicio("reportes", ruta, input_fn=lambda _: self.fail("No debía pedir"))
+            self.assertEqual(cfg["reportes"]["url"], "https://reportes.ejemplo.local")
+            self.assertEqual(cfg["normalizer"]["usuario"], "operador_demo")
+
+    def test_guardar_accesos_mantiene_lo_vacio_y_no_guarda_si_hay_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = Path(tmp) / "config.local.json"
+            guardar_config({"coordinacion": {"alias": "PC 1"}}, ruta)
+            url = "https://normalizer.ejemplo.local"
+            guardar_accesos({"normalizer": (url, "usuario_demo", "clave_demo")}, {}, ruta)
+            # La clave vacía mantiene la guardada; la URL de un acceso sí se puede borrar
+            guardar_accesos({"normalizer": (url, "otro_demo", "")}, {"cromo": "https://cromo.ejemplo.local"}, ruta)
+            cfg = guardar_accesos({}, {"cromo": ""}, ruta)
+            self.assertEqual(cfg, cargar_config(ruta))
+            self.assertEqual(cfg["normalizer"]["clave"], "clave_demo")
+            self.assertEqual(cfg["normalizer"]["usuario"], "otro_demo")
+            self.assertEqual((cfg["cromo"]["url"], cfg["coordinacion"]["alias"]), ("", "PC 1"))
+            previo = ruta.read_bytes()
+            with self.assertRaises(ConfigError) as ctx:
+                guardar_accesos({"sitegis": ("sitio-demo", "u", "secreto_demo")}, {}, ruta)
+            self.assertNotIn("demo", str(ctx.exception))
+            self.assertEqual(ruta.read_bytes(), previo)
 
     def test_rutas_por_defecto_y_perfil_chrome(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

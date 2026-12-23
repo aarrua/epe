@@ -25,6 +25,18 @@ PLANTILLA_CONFIG: dict[str, dict[str, str]] = {
         "usuario": "",
         "clave": "",
     },
+    "cromo": {
+        "url": "",
+    },
+    "reportes": {
+        "url": "",
+    },
+    "coordinacion": {
+        "carpeta": "",
+        "alias": "",
+        "latido_s": "30",
+        "vencimiento_s": "180",
+    },
 }
 
 
@@ -181,3 +193,56 @@ def asegurar_config_servicio(
         guardar_config(config, ruta)
 
     return config, ruta
+
+
+def asegurar_url_servicio(
+    servicio: str,
+    ruta_config: str | Path | None = None,
+    *,
+    reconfigurar: bool = False,
+    input_fn: Callable[[str], str] = input,
+) -> tuple[dict[str, Any], Path]:
+    """Carga la configuración y pide solo la URL si falta (servicios con login manual)."""
+    ruta = Path(ruta_config) if ruta_config is not None else obtener_ruta_config_por_defecto()
+    config = cargar_config(ruta)
+    actual = str(config[servicio].get("url", "")).strip()
+    if actual and not reconfigurar:
+        return config, ruta
+
+    sufijo = " [Enter para mantener la actual]" if actual else ""
+    nueva = _validar_url(servicio, input_fn(f"URL de {servicio}{sufijo}: ")) or actual
+    if not nueva:
+        raise ConfigError(f"Falta la URL de {servicio}.")
+    config[servicio]["url"] = nueva
+    guardar_config(config, ruta)
+    return config, ruta
+
+
+def _validar_url(servicio: str, url: str) -> str:
+    """Acepta vacío o http(s). El mensaje no repite la URL para no mostrar direcciones internas."""
+    limpia = url.strip()
+    if limpia and not limpia.lower().startswith(("http://", "https://")):
+        raise ConfigError(f"La URL de {servicio} debe empezar con http:// o https://")
+    return limpia
+
+
+def guardar_accesos(
+    credenciales: dict[str, tuple[str, str, str]],
+    urls: dict[str, str],
+    ruta_config: str | Path | None = None,
+) -> dict[str, Any]:
+    """Guarda accesos cargados desde una interfaz, con las mismas reglas que --reconfigurar.
+
+    credenciales: servicio -> (url, usuario, clave); un campo vacío mantiene el valor actual.
+    urls: servicio que solo tiene URL -> url.
+    """
+    config = cargar_config(ruta_config)
+    for servicio, (url, usuario, clave) in credenciales.items():
+        respuestas = iter((_validar_url(servicio, url), usuario))
+        config = pedir_datos_servicio(
+            config, servicio, input_fn=lambda _: next(respuestas), getpass_fn=lambda _: clave
+        )
+    for servicio, url in urls.items():
+        config[servicio]["url"] = _validar_url(servicio, url)
+    guardar_config(config, ruta_config)
+    return config

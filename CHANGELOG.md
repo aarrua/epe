@@ -5,9 +5,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Corregido
+- `epe_tools/navegador.py` y `epe_tools/consola.py`: Ctrl+C o cerrar Chrome ya no muestran un traceback de Playwright. El primer Ctrl+C cancela en orden (cierra Chrome, suelta el turno y avisa que lo consultado quedó guardado) y el segundo corta. El turno se libera aunque se haya dado por perdido por un corte de red.
+- `epe_tools/reportes.py`: los `FSCLIENTID` de grandes clientes (`dígitos-dígitos`) son válidos y ya no generan aviso; el ID se trata siempre como texto y conserva el guion en todo el recorrido.
 - `epe_tools/estado_cliente.py`: al reautenticar tras `HTTP 401`/`403`/HTML, limpia `localStorage`, `sessionStorage` y cookies del dominio de Normalizer antes de recargar, evitando recapturar el mismo token vencido desde el perfil persistente de Chrome.
 
 ### Agregado
+- `epe_tools/reportes.py` y `descargar_reportes.py` (`--sucursal`, `--todas`): descarga del reporte "Casos Calles" desde el visor BIRT, un CSV por sucursal con caso "Todos" en `%LOCALAPPDATA%\EPE-Tools\reportes\<semana ISO>\`, con selección por texto visible, validación de columnas antes de reemplazar el archivo, reintentos con backoff y jitter, y login manual cuando hace falta.
+- `epe_tools/coordinacion.py`: coordinación entre PCs por carpeta compartida (`coordinacion.carpeta`, `alias`, `latido_s`, `vencimiento_s` en la configuración local), con turnos de creación exclusiva por semana, sucursal y caso, latido, vencimiento medido con la hora del servidor de archivos, estados libre / en curso / revisado, `resumen_semanal.csv` sin IDs y lock local de instancia única. `py -m epe_tools.coordinacion` prueba la carpeta con un turno ficticio y borra lo que creó (`--limpiar` quita restos de una prueba cortada).
+- `epe_tools/revision.py`: motor de revisión por semana, sucursal y caso (Normalizer, SiteGIS y comparativa) con una sola sesión de Chrome, reanudación, segunda pasada para lo no leído, progreso global con tiempo restante y cancelación. "Todos" recorre los casos de a uno soltando cada turno al terminar, pide una sola confirmación para repetir los ya revisados e informa los salteados y qué PC los tiene. Salidas locales en `%LOCALAPPDATA%\EPE-Tools\revisiones\`. `py -m epe_tools.revision` lo ejecuta por consola.
+- `app_escritorio.py`: app tkinter con accesos a los sistemas, descarga e importación de reportes, revisión por sucursal y caso, grilla con el estado compartido (se actualiza cada 15 s), progreso con tiempo restante, cancelación, resumen por decisión y registro sin datos personales. Una sola instancia por PC, compartida con `descargar_reportes.py` y `py -m epe_tools.revision`.
+- `app_escritorio.py`, *Configurar → Accesos y claves*: carga de URLs, usuarios y claves sin usar la consola, también en el primer arranque. Se guardan solo en `config.local.json`, la clave guardada no se vuelve a mostrar y el registro no informa valores.
+- `iniciar_app.bat` (abre la app sin consola y, si no puede, explica el motivo), `instalar.bat` (dependencias para el usuario actual) y `.gitattributes` (CRLF en los `.bat`).
+- `docs/guia_companeros.md`, sección "App de escritorio" en el README, y ADR `0011` (app y coordinación por carpeta compartida) y `0012` (descarga desde el visor BIRT).
+- `epe_tools/tareas.py` (hilo trabajador con cola) y `epe_tools/tablero.py` (datos de la grilla), sin dependencia de tkinter.
+- `epe_tools/config.py` y `config.example.json`: secciones `cromo` y `reportes` (solo `url`) y `asegurar_url_servicio`, que pide únicamente la URL.
 - `epe_tools/sitegis.py`: auditoría secuencial en SiteGIS/CROMO migrada y endurecida desde `Silvio/EPE/automatizar_mapa_rapido.py` (sin tocar `Silvio/EPE/`), con validación exacta de ID, clasificación conservadora de `vinculacion`, eliminación de globales compartidas en JSONP, detección de HTML/`401`/`403`/`parsererror` como sesión vencida con reintento del mismo ID, backoff exponencial y salida compatible de 14 columnas (`resultados_mapa.csv`).
 - `epe_tools/comparativa.py`: módulo puro sin Playwright para cruzar Normalizer y SiteGIS por `id`, aplicar la matriz conservadora de `decision` (incluyendo `ERROR_COMERCIAL` para los tres errores conocidos de Comercial y `REVISAR_INCOMPLETO` ante otros `ERROR:` no catalogados en `estado_intranet`) y escribir `resultados_comparativa.csv` (28 columnas, `utf-8-sig`, `;`, escritura atómica).
 - `verificar_mapa.py`: CLI para ejecutar la comparativa completa (Normalizer + SiteGIS), reutilizar un CSV previo (`--normalizer-csv`, frenando con error si está vacío o sin columna `id`) o correr únicamente SiteGIS (`--solo-sitegis`).
@@ -23,6 +34,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - `docs/entorno.md`: GitHub Desktop, VS Code y Git.
 
 ### Cambiado
+- README y `AGENTS.md`: la revisión de sintaxis usa `compileall`, porque el comando anterior no funcionaba.
 - `epe_tools/fuentes.py`: `cargar_progreso_csv` y `DestinoCsvLocal` admiten un predicado `es_reintentable` opcional (manteniendo `es_fila_reintentable` por defecto) para soportar la reanudación de `resultados_mapa.csv`.
 - `epe_tools/navegador.py`: `_esta_en_buscador` generalizado a `_esta_listo` (`selector_listo` / `verificar_listo_fn`) y `mensaje_manual` configurable en `preparar_sesion_pagina` para reutilizar el flujo de sesión en SiteGIS.
 - `verificar.py`: refactorizado como CLI configurable (`--entrada`, `--salida`, `--columna-id`, `--delimitador`, `--caso`, `--modo`, `--lote`, `--ignorar-ssl`, `--limite`, `--ids`, `--pausa`, `--max-errores`, `--login-manual`, `--config`, `--reconfigurar`) que consume `epe_tools`.

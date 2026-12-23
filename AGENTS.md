@@ -9,6 +9,8 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
 - **Objetivo:** leer una lista de IDs (`.txt` o `.csv` descargado de Google Sheets), consultar Normalizer y SiteGIS/CROMO y generar salidas locales compatibles con Excel y con `Silvio/EPE/calcular_alturas.py`. Reemplaza Macro Recorder.
 - **Flujo Caso 1 (`verificar.py`):** entrada → perfil persistente + captura en memoria de endpoint/token `authorization` al ver `fsClientIds=` → `resultados.csv` (12 columnas, sin PII).
 - **Flujo Dos Fuentes (`verificar_mapa.py`):** entrada → Normalizer (`resultados.csv` o `--normalizer-csv` existente) → SiteGIS/CROMO (`resultados_mapa.csv`, 14 columnas compatibles con `calcular_alturas.py`) → `resultados_comparativa.csv` (28 columnas con `decision` y `motivo_decision`). También admite `--solo-sitegis`.
+- **Flujo App de escritorio (`app_escritorio.py`, `ADR 0011` y `0012`):** portal BIRT → un CSV por sucursal en `reportes\<semana ISO>\` → turno por (semana, sucursal, caso) en la carpeta compartida → Normalizer + SiteGIS + comparativa en `revisiones\...` → a la carpeta compartida van solo los conteos por decisión.
+- **ID de cliente:** es texto. Los grandes clientes usan `dígitos-dígitos`; nunca convertir a número ni quitar el guion.
 - **Hallazgo real (`ADR 0006`):** el DOM (`i.normalizadoFont`) puede mostrar `"Cliente Normalizado"` cuando el campo real `estado` de la API es `"Sin datos"` (por `normalizado: "SI"`). Por eso `--modo api` es el modo principal y `--modo dom` queda solo como fallback.
 - **Nota de dominio (`ADR 0007`):** `sucursal`, `area`, `distrito` y `distrito_id` en `resultados.csv` provienen de la ficha administrativa de Normalizer y **no reemplazan** el chequeo geográfico en mapa de SiteGIS. En caso de conflicto de vinculación, ficha o estado incompleto, siempre se marca `REVISAR_*`.
 - **Selectores UI (disparo de captura y fallback DOM en Normalizer):** campo `input[formcontrolname="fsClientId"]`, botón `#btnBuscar`, candado `i.vinculadoFont` (`mattooltip` o fallback `aria-describedby`), ícono `i.normalizadoFont` (`aria-describedby` -> `text_content()` o fallback `mattooltip`).
@@ -16,9 +18,10 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
 
 ## Estado actual
 
-- Rama `feature/estado_cliente`: consulta API por lotes de Normalizer validada en vivo (715 clientes sin `REVISAR`), commiteada y pusheada (`33b1486`).
-- Rama `feature/chequeo_distrito` (creada desde `feature/estado_cliente`): `epe_tools/sitegis.py`, `epe_tools/comparativa.py`, `verificar_mapa.py`, ADRs `0007`–`0009` y tests offline (45/45 OK) listos; validada en vivo sobre 715 clientes (`660 LISTO_CALCULAR_ALTURA`, `32 OMITIR_DESVINCULADO`, `22 ERROR_COMERCIAL`, `1 CAMBIO_DISTRITO`, `0 REVISAR_*`). Pendiente mergear primero `feature/estado_cliente` → `main` y luego `feature/chequeo_distrito` → `main`.
-- **Ramas planificadas a futuro:** `feature/calculo_altura`, `feature/normalizar`, `feature/sync_sheets` y `feature/app_escritorio`.
+- `main`: incluye `feature/estado_cliente`, `feature/chequeo_distrito` y `fix/reauth-normalizer-401`.
+- Rama `feature/sync_sheets` (sin mergear): sincronización con Google Sheets y `ADR 0010`.
+- Rama `feature/app_escritorio` (creada desde `main`): app tkinter, descarga BIRT, coordinación entre PCs, motor de revisión, instalador, lanzador y guía. Validados en vivo: la descarga de las 14 sucursales y el motor por consola (un caso completo, repetir y retomar). Pendiente validar en vivo: la app, el corte con Ctrl+C y la coordinación con dos PCs sobre la carpeta de red.
+- **Próximas ramas:** historial semanal en SQLite con borrado lógico y comparación entre semanas, dashboard, tipificación, `feature/calculo_altura`, `feature/normalizar` y versión web.
 
 ## Comandos
 py -m pip install --user -r requirements.txt                                   # instalar dependencias
@@ -27,18 +30,26 @@ py verificar.py --entrada hoja.csv --columna-id id                             #
 py verificar_mapa.py                                                           # Comparativa completa (Normalizer + SiteGIS)
 py verificar_mapa.py --normalizer-csv resultados.csv                           # Reusar CSV previo de Normalizer
 py verificar_mapa.py --solo-sitegis                                            # Solo SiteGIS (resultados_mapa.csv)
-py -m py_compile verificar.py verificar_mapa.py epe_tools/.py tests/.py      # revisar sintaxis
+py app_escritorio.py                                                           # App de escritorio (o iniciar_app.bat)
+py descargar_reportes.py --todas                                               # Descargar los reportes de la semana
+py -m epe_tools.revision --sucursal Centro --caso 2.5                          # Motor de revisión por consola
+py -m epe_tools.coordinacion --segundos 60                                     # Probar la carpeta compartida
+py -m compileall -q app_escritorio.py descargar_reportes.py verificar.py verificar_mapa.py epe_tools tests   # revisar sintaxis
 py -m unittest discover -s tests -v                                            # pruebas unitarias offline
 ## Estructura
 
 - `verificar.py`: CLI Caso 1 (estado del cliente en Normalizer)
 - `verificar_mapa.py`: CLI comparativa de dos fuentes (Normalizer + SiteGIS/CROMO)
-- `epe_tools/`: módulos reutilizables (`config.py`, `navegador.py`, `fuentes.py`, `normalizer_api.py`, `estado_cliente.py`, `sitegis.py`, `comparativa.py`)
+- `app_escritorio.py`: ventana tkinter; solo interfaz
+- `descargar_reportes.py`: CLI de descarga del portal BIRT
+- `iniciar_app.bat` / `instalar.bat`: lanzador sin consola e instalación de dependencias (ASCII y CRLF)
+- `epe_tools/`: módulos reutilizables, sin `tkinter` (`config.py`, `navegador.py`, `fuentes.py`, `normalizer_api.py`, `estado_cliente.py`, `sitegis.py`, `comparativa.py`, `reportes.py`, `coordinacion.py`, `revision.py`, `tablero.py`, `tareas.py`, `consola.py`)
 - `config.example.json`: plantilla vacía para `config.local.json` (el real vive en `%LOCALAPPDATA%\EPE-Tools\`)
 - `tests/`: pruebas unitarias offline (`unittest`) con datos ficticios
 - `Silvio/EPE/`: scripts originales de referencia (no modificar mientras Silvio desarrolla `calcular_alturas.py`)
-- `docs/entorno.md`: preparación de la PC
-- `docs/adr/`: registros de decisiones (`0001` a `0009`)
+- `docs/entorno.md`: preparación de la PC para desarrollar
+- `docs/guia_companeros.md`: puesta en marcha de la app en una PC nueva
+- `docs/adr/`: registros de decisiones (`0001` a `0009`, `0011` y `0012`; el `0010` está en `feature/sync_sheets`)
 
 ## Reglas
 
@@ -46,6 +57,8 @@ py -m unittest discover -s tests -v                                            #
 - No modificar nada dentro de `Silvio/EPE/` sin coordinación explícita.
 - El repositorio es público: nunca incluir IDs reales, datos de clientes (`fullName`, `planRutaFolio`, `fullAddress`), URLs internas, IPs, credenciales, tokens JWT ni rutas con nombres de usuario de Windows (usar `%LOCALAPPDATA%` o rutas genéricas).
 - No guardar credenciales ni tokens en el repositorio; la configuración real vive en `%LOCALAPPDATA%\EPE-Tools\config.local.json`, el token `authorization` vive solo en memoria y el login automático siempre tiene fallback a login manual.
+- En la carpeta compartida solo metadatos y cantidades: nunca IDs ni datos de clientes. Cada PC escribe solo sus archivos.
+- Los registros y mensajes de la app no muestran IDs, URLs, rutas ni credenciales.
 - Ante la duda, marcar `REVISAR` / `REVISAR_*` (o `NO_DISPONIBLE` para estado ausente); nunca suponer un estado.
 - Cada cambio de comportamiento se anota en `CHANGELOG.md`.
 - Cada decisión de diseño relevante lleva un ADR nuevo en `docs/adr/`. Los anteriores no se reescriben: se marcan como reemplazados.
