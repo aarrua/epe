@@ -1,0 +1,2 @@
+# Los .bat con goto necesitan CRLF, también al bajar el ZIP de GitHub
+*.bat text eol=crlf

@@ -9,5 +9,17 @@
     "url": "",
     "usuario": "",
     "clave": ""
+  },
+  "cromo": {
+    "url": ""
+  },
+  "reportes": {
+    "url": ""
+  },
+  "coordinacion": {
+    "carpeta": "",
+    "alias": "",
+    "latido_s": "30",
+    "vencimiento_s": "180"
   }
 }

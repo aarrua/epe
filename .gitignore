@@ -12,6 +12,7 @@ perfil_chrome/
 
 # Datos de clientes y salidas locales: nunca se suben
 clientes.txt
+reportes/
 clientes*.csv
 resultados*.csv
 prueba*.csv

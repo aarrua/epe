@@ -19,6 +19,49 @@ py -m pip install --user -r requirements.txt
 
 ---
 
+## App de escritorio (`app_escritorio.py`)
+
+Reúne en una ventana la descarga de reportes, la revisión de una sucursal y caso (Normalizer + SiteGIS + comparativa) y el estado compartido entre las PCs. Para instalarla en una PC nueva, seguí la [guía para compañeros](docs/guia_companeros.md).
+
+- **`instalar.bat`**: instala las dependencias para el usuario actual (una sola vez).
+- **`iniciar_app.bat`**: abre la app sin consola. Si no puede, muestra el motivo.
+- **Configurar**: alias de la PC, carpeta compartida y accesos a los sistemas. Se guarda solo en `%LOCALAPPDATA%\EPE-Tools\config.local.json`.
+
+### Cómo funciona
+
+| Parte | Qué hace |
+|---|---|
+| Reportes de la semana | Descarga el reporte "Casos Calles" de una o de todas las sucursales, o importa un CSV exportado a mano |
+| Revisión | Revisa un caso, o *Todos* de a uno, y muestra el resumen por decisión |
+| Grilla | Clientes por sucursal y caso, qué PC los tiene en curso y cuáles ya se revisaron. Se actualiza cada 15 s |
+
+- Un caso en curso en otra PC se saltea y se informa cuál lo tiene. Si ya se revisó esta semana, pide confirmación para repetirlo.
+- Al cancelar, lo consultado queda guardado y se retoma la próxima vez.
+- En la carpeta compartida solo hay alias, estados, fechas y cantidades: nunca IDs ni datos de clientes.
+- Hay una sola instancia por PC. No corras `verificar.py` ni `verificar_mapa.py` mientras la app trabaja: usan el mismo perfil de Chrome.
+
+### Dónde queda cada cosa
+
+| Ubicación | Contenido |
+|---|---|
+| `%LOCALAPPDATA%\EPE-Tools\reportes\<semana>\` | Un CSV por sucursal |
+| `%LOCALAPPDATA%\EPE-Tools\revisiones\<semana>\<sucursal>\caso_<n>\` | `resultados.csv`, `resultados_mapa.csv` y `resultados_comparativa.csv` |
+| `<carpeta compartida>\<semana>\resumen\<alias>\resumen_semanal.csv` | Agregado semanal sin IDs, para los jefes. Vale el más reciente |
+
+### Lo mismo por consola
+
+```
+py descargar_reportes.py --sucursal Centro
+py descargar_reportes.py --todas
+py -m epe_tools.revision --sucursal Centro --conteos
+py -m epe_tools.revision --sucursal Centro --caso 2.5
+py -m epe_tools.coordinacion --segundos 60
+```
+
+El último comando prueba la carpeta compartida entre dos PCs con un turno ficticio y borra lo que creó.
+
+---
+
 ## Caso 1: Estado del cliente en Normalizer (`verificar.py`)
 
 ### 1. Primera configuración local
@@ -209,14 +252,15 @@ Flags principales de `verificar_mapa.py`:
 
 ## Pruebas locales (sin tocar la intranet)
 
-py -m py_compile verificar.py verificar_mapa.py epe_tools/.py tests/.py
+py -m compileall -q app_escritorio.py descargar_reportes.py verificar.py verificar_mapa.py epe_tools tests
 py -m unittest discover -s tests -v
 
 
 ## Documentación
 
 - [CHANGELOG.md](CHANGELOG.md): cambios por versión
-- [docs/adr](docs/adr): decisiones y sus motivos (`0001` a `0009`)
+- [docs/adr](docs/adr): decisiones y sus motivos (`0001` a `0009`, `0011` y `0012`; el `0010` está en `feature/sync_sheets`)
+- [docs/guia_companeros.md](docs/guia_companeros.md): cómo dejar la app lista en una PC nueva
 - [docs/entorno.md](docs/entorno.md): preparación de la PC con GitHub Desktop y VS Code
 - [AGENTS.md](AGENTS.md): guía para asistentes de IA (`CLAUDE.md` y `GEMINI.md` la importan)
 
