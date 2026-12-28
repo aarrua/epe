@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -13,6 +14,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from epe_tools.config import cargar_config
@@ -145,7 +147,7 @@ class TestBloqueo(BaseCoordinacion):
         rapido = Coordinador(self.raiz, "PC 1", latido_s=0.02, vencimiento_s=0.1)
         bloqueo = rapido.adquirir(SEMANA, CENTRO, "1")
         avisado = threading.Event()
-        with patch("epe_tools.coordinacion._escribir_en_disco", side_effect=OSError(53, "Sin red")):
+        with patch("epe_tools.coordinacion._crear_en_disco", side_effect=OSError(53, "Sin red")):
             bloqueo.iniciar_latido(avisado.set)
             self.assertTrue(avisado.wait(5))
         self.assertTrue(bloqueo.perdido)
@@ -230,6 +232,97 @@ class TestPrivacidadYResumen(BaseCoordinacion):
         self.assertEqual(len(grilla), 16)
         for (sucursal, caso), estado in grilla.items():
             self.assertEqual(estado, self.pc1.estado(SEMANA, sucursal, caso))
+
+
+class TestCarpetaQueNiegaEscribirAtributos(BaseCoordinacion):
+    """Carpeta de red real: deja crear, renombrar y borrar, pero no reabrir para escribir."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reaperturas: list[str] = []
+        abrir, abrir_os = io.open, os.open
+
+        def negar(ruta: Any) -> None:
+            if not isinstance(ruta, int) and self.raiz in Path(ruta).parents and Path(ruta).exists():
+                self.reaperturas.append(Path(ruta).name)
+                raise PermissionError(errno.EACCES, "Permission denied", str(ruta))
+
+        def io_open(ruta: Any, modo: str = "r", *args: Any, **kwargs: Any) -> Any:
+            if set(modo) & set("wa+"):
+                negar(ruta)
+            return abrir(ruta, modo, *args, **kwargs)
+
+        def os_open(ruta: Any, banderas: int, *args: Any, **kwargs: Any) -> int:
+            if banderas & (os.O_WRONLY | os.O_RDWR) and not banderas & os.O_EXCL:
+                negar(ruta)
+            return abrir_os(ruta, banderas, *args, **kwargs)
+
+        for parche in (patch("io.open", io_open), patch("os.open", os_open)):
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def test_el_simulador_reproduce_la_falla(self) -> None:
+        archivo = self.raiz / "existente.txt"
+        archivo.write_bytes(b"x")
+        with self.assertRaises(PermissionError):
+            archivo.write_bytes(b"y")
+
+    def test_ciclo_completo_sin_reabrir_archivos(self) -> None:
+        bloqueo = self.pc1.adquirir(SEMANA, CENTRO, "2")
+        latido = self.raiz / SEMANA / "turnos" / "centro__2.0001.latido"
+        for _ in range(3):
+            bloqueo.latir()
+            os.utime(latido, (time.time() - 100,) * 2)
+        bloqueo.latir()
+        self.assertLess(time.time() - latido.stat().st_mtime, 30)  # el reemplazo renueva la fecha
+        with self.assertRaises(EnCursoEnOtraPC):
+            self.pc2.adquirir(SEMANA, CENTRO, "2")
+        bloqueo.completar({"CAMBIO_DISTRITO": 1})
+        for _ in range(2):
+            self.pc1.generar_resumen(SEMANA, [CENTRO])
+        self.assertEqual(self.pc2.estados(SEMANA, [CENTRO])[CENTRO, "2"].estado, REVISADO)
+        self.assertEqual(self.reaperturas, [])
+        self.assertEqual([p for p in self.raiz.rglob("*.tmp")], [])
+
+    def test_turno_nuevo_despues_de_uno_vencido(self) -> None:
+        self.pc1.adquirir(SEMANA, CENTRO, "2").latir()
+        self._envejecer(400_000)
+        self.assertEqual(self.pc2.adquirir(SEMANA, CENTRO, "2").turno, 2)
+        self.assertEqual(self.reaperturas, [])
+
+
+class TestDiagnostico(BaseCoordinacion):
+    def test_informa_operacion_y_codigo_sin_la_ruta(self) -> None:
+        bloqueo = self.pc1.adquirir(SEMANA, CENTRO, "1")
+        error = PermissionError(errno.EACCES, "Permission denied", str(self.raiz / "servidor_demo"))
+        casos = (
+            ("_crear_en_disco", lambda: self.pc1.estado(SEMANA, CENTRO, "1"), "leer la hora del servidor"),
+            ("_publicar", bloqueo.latir, "renovar el latido"),
+            ("_publicar", lambda: bloqueo.completar({}, esperas=()), "cerrar el turno"),
+            ("escribir_csv_atomico", lambda: self.pc1.generar_resumen(SEMANA, [CENTRO]), "escribir el resumen"),
+            ("os.listdir", lambda: self.pc1.estados(SEMANA, [CENTRO]), "listar los turnos"),
+        )
+        for funcion, accion, operacion in casos:
+            error.__dict__.clear()
+            with self.subTest(operacion), patch(f"epe_tools.coordinacion.{funcion}", side_effect=error):
+                with self.assertRaises(ErrorCoordinacion) as ctx:
+                    accion()
+                self.assertIn(f"falló al {operacion} (EACCES 13: Permission denied)", str(ctx.exception))
+                self.assertNotIn("servidor_demo", str(ctx.exception))
+                self.assertNotIn(self.raiz.name, str(ctx.exception))
+
+    def test_reintenta_si_el_archivo_esta_ocupado_un_instante(self) -> None:
+        bloqueo = self.pc1.adquirir(SEMANA, CENTRO, "1")
+        real, fallas = os.replace, [PermissionError(errno.EACCES, "ocupado")] * 2
+
+        def ocupado(origen: Any, destino: Any) -> None:
+            if fallas:
+                raise fallas.pop()
+            real(origen, destino)
+
+        with patch("epe_tools.coordinacion.os.replace", ocupado):
+            bloqueo.latir()
+        self.assertEqual((fallas, list(self.raiz.rglob("*.tmp"))), ([], []))
 
 
 class TestLimpiezaDeLaPrueba(BaseCoordinacion):

@@ -16,6 +16,7 @@ Hasta 7 PCs revisan los casos de 14 sucursales cada semana. Con la consola, cada
 3. **Coordinación por turnos numerados (`epe_tools/coordinacion.py`):**
    - Cada intento de revisar (semana ISO, sucursal, caso) crea un archivo `<sucursal>__<caso>.NNNN.lock` con creación exclusiva (`O_CREAT|O_EXCL`), un `.latido` que se renueva cada ~30 s y un `.fin` con el resultado.
    - Si el turno terminó o pasó 3 minutos sin latido (configurable), el siguiente se toma creando el número que sigue. Nadie borra ni pisa archivos ajenos, dos PCs no pueden tomar el mismo turno y la dueña anterior detecta que lo perdió.
+   - Nunca se reabre para escribir un archivo existente: se crea uno nuevo y se usa `os.replace`. Hay carpetas de red que niegan "escribir atributos", y ahí Windows rechaza la reapertura aunque permita crear, renombrar y borrar.
    - El vencimiento se mide con la fecha que pone el servidor de archivos, no con el reloj de cada PC.
    - Estados: `libre`, `en_curso` (qué PC y desde cuándo) y `revisado` (qué PC, cuándo y conteos). En curso en otra PC, bloquea; ya revisado esta semana, pide confirmación.
 4. **"Todos" no es un caso más:** se recorren los casos de a uno, soltando cada turno al terminar. Los que tiene otra PC se saltean y se informan. La confirmación para repetir se pide una sola vez, con la lista completa.
