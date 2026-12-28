@@ -22,7 +22,7 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
 
 - `main`: incluye `feature/estado_cliente`, `feature/chequeo_distrito` y `fix/reauth-normalizer-401`.
 - Rama `feature/sync_sheets` (sin mergear): sincronización con Google Sheets y `ADR 0010`.
-- Rama `feature/app_escritorio` (creada desde `main`): app tkinter, descarga BIRT, coordinación entre PCs, motor de revisión, instalador, lanzador y guía. Validados en vivo: la descarga de las 14 sucursales, el motor por consola (un caso completo, repetir y retomar) y la carpeta de red desde una PC. Pendiente validar en vivo: el corte con Ctrl+C y la coordinación con dos PCs a la vez.
+- Rama `feature/app_escritorio` (creada desde `main`): app tkinter, descarga BIRT, coordinación entre PCs, motor de revisión, instalador, lanzador y guía. Validados en vivo: la descarga de las 14 sucursales, el motor por consola (un caso completo, repetir y retomar), el corte con Ctrl+C y la carpeta de red desde una PC. Pendiente validar en vivo: la coordinación con dos PCs a la vez.
 - Rama `feature/reportes_catalogo` (creada desde `feature/app_escritorio`; mergear después de esa): arreglo del menú del portal, descarga de los reportes que faltan y catálogo de áreas y distritos. Todo validado en vivo.
 - **Próximas ramas:** historial semanal en SQLite con borrado lógico y comparación entre semanas, dashboard, tipificación, `feature/calculo_altura`, `feature/normalizar` y versión web.
 
@@ -63,6 +63,7 @@ py -m unittest discover -s tests -v                                            #
 - No modificar nada dentro de `Silvio/EPE/` sin coordinación explícita.
 - El repositorio es público: nunca incluir IDs reales, datos de clientes (`fullName`, `planRutaFolio`, `fullAddress`), URLs internas, IPs, credenciales, tokens JWT ni rutas con nombres de usuario de Windows (usar `%LOCALAPPDATA%` o rutas genéricas).
 - No guardar credenciales ni tokens en el repositorio; la configuración real vive en `%LOCALAPPDATA%\EPE-Tools\config.local.json`, el token `authorization` vive solo en memoria y el login automático siempre tiene fallback a login manual.
+- No leer ni mostrar los valores de `config.local.json` (claves, usuarios, URLs). Para diagnosticar, informar solo si cada campo está completo o vacío.
 - En la carpeta compartida solo metadatos y cantidades: nunca IDs ni datos de clientes. Cada PC escribe solo sus archivos y nunca reabre uno existente para escribir (crear + `os.replace`, `ADR 0011`).
 - Los registros y mensajes de la app no muestran IDs, URLs, rutas ni credenciales.
 - Ante la duda, marcar `REVISAR` / `REVISAR_*` (o `NO_DISPONIBLE` para estado ausente); nunca suponer un estado.
