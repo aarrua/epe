@@ -13,6 +13,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - `epe_tools/estado_cliente.py`: al reautenticar tras `HTTP 401`/`403`/HTML, limpia `localStorage`, `sessionStorage` y cookies del dominio de Normalizer antes de recargar, evitando recapturar el mismo token vencido desde el perfil persistente de Chrome.
 
 ### Agregado
+- `docs/adr/0013-menu-del-portal-descarga-de-faltantes-y-catalogo.md` y `tests/portal_falso.py`, un portal de reportes local para probar la navegación sin red.
 - `epe_tools/catalogo.py` (`py -m epe_tools.catalogo --actualizar`): catálogo de áreas técnicas y distritos por sucursal, leído del portal sin ejecutar reportes. El completo, con identificadores internos, queda en `%LOCALAPPDATA%\EPE-Tools\catalogo\`; `--exportar-nombres` genera `epe_tools/datos/catalogo.json` solo con nombres. Si alguna sucursal no se lee completa, no reemplaza el catálogo anterior.
 - App de escritorio: botón "Faltan N reportes de esta semana: descargarlos". Saltea los que ya son válidos (de la semana, con todas las columnas y de la sucursal correcta), muestra el avance en la grilla y prueba una vez más al final las que fallaron.
 - `epe_tools/reportes.py` y `descargar_reportes.py` (`--sucursal`, `--todas`): descarga del reporte "Casos Calles" desde el visor BIRT, un CSV por sucursal con caso "Todos" en `%LOCALAPPDATA%\EPE-Tools\reportes\<semana ISO>\`, con selección por texto visible, validación de columnas antes de reemplazar el archivo, reintentos con backoff y jitter, y login manual cuando hace falta.

@@ -31,14 +31,14 @@ Reúne en una ventana la descarga de reportes, la revisión de una sucursal y ca
 
 | Parte | Qué hace |
 |---|---|
-| Reportes de la semana | Descarga el reporte "Casos Calles" de una o de todas las sucursales, o importa un CSV exportado a mano |
+| Reportes de la semana | Descarga con un clic los reportes "Casos Calles" que faltan, o los de una o todas las sucursales, o importa un CSV exportado a mano |
 | Revisión | Revisa un caso, o *Todos* de a uno, y muestra el resumen por decisión |
 | Grilla | Clientes por sucursal y caso, qué PC los tiene en curso y cuáles ya se revisaron. Se actualiza cada 15 s |
 
 - Un caso en curso en otra PC se saltea y se informa cuál lo tiene. Si ya se revisó esta semana, pide confirmación para repetirlo.
 - Al cancelar, lo consultado queda guardado y se retoma la próxima vez.
 - En la carpeta compartida solo hay alias, estados, fechas y cantidades: nunca IDs ni datos de clientes.
-- Hay una sola instancia por PC. No corras `verificar.py` ni `verificar_mapa.py` mientras la app trabaja: usan el mismo perfil de Chrome.
+- Hay una sola instancia por PC. `verificar.py` y `verificar_mapa.py` usan el mismo perfil de Chrome: si la app está trabajando, no arrancan y lo avisan (y al revés).
 
 ### Dónde queda cada cosa
 
@@ -46,6 +46,7 @@ Reúne en una ventana la descarga de reportes, la revisión de una sucursal y ca
 |---|---|
 | `%LOCALAPPDATA%\EPE-Tools\reportes\<semana>\` | Un CSV por sucursal |
 | `%LOCALAPPDATA%\EPE-Tools\revisiones\<semana>\<sucursal>\caso_<n>\` | `resultados.csv`, `resultados_mapa.csv` y `resultados_comparativa.csv` |
+| `%LOCALAPPDATA%\EPE-Tools\catalogo\catalogo.json` | Áreas y distritos por sucursal, con identificadores internos |
 | `<carpeta compartida>\<semana>\resumen\<alias>\resumen_semanal.csv` | Agregado semanal sin IDs, para los jefes. Vale el más reciente |
 
 ### Lo mismo por consola
@@ -55,8 +56,11 @@ py descargar_reportes.py --sucursal Centro
 py descargar_reportes.py --todas
 py -m epe_tools.revision --sucursal Centro --conteos
 py -m epe_tools.revision --sucursal Centro --caso 2.5
+py -m epe_tools.catalogo --actualizar
 py -m epe_tools.coordinacion --segundos 60
 ```
+
+`epe_tools.catalogo` lee del portal las áreas técnicas y los distritos de cada sucursal. La versión solo con nombres está en [epe_tools/datos/catalogo.json](epe_tools/datos/catalogo.json).
 
 El último comando prueba la carpeta compartida entre dos PCs con un turno ficticio y borra lo que creó.
 
@@ -259,7 +263,7 @@ py -m unittest discover -s tests -v
 ## Documentación
 
 - [CHANGELOG.md](CHANGELOG.md): cambios por versión
-- [docs/adr](docs/adr): decisiones y sus motivos (`0001` a `0009`, `0011` y `0012`; el `0010` está en `feature/sync_sheets`)
+- [docs/adr](docs/adr): decisiones y sus motivos (`0001` a `0009`, `0011` a `0013`; el `0010` está en `feature/sync_sheets`)
 - [docs/guia_companeros.md](docs/guia_companeros.md): cómo dejar la app lista en una PC nueva
 - [docs/entorno.md](docs/entorno.md): preparación de la PC con GitHub Desktop y VS Code
 - [AGENTS.md](AGENTS.md): guía para asistentes de IA (`CLAUDE.md` y `GEMINI.md` la importan)

@@ -10,6 +10,8 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
 - **Flujo Caso 1 (`verificar.py`):** entrada → perfil persistente + captura en memoria de endpoint/token `authorization` al ver `fsClientIds=` → `resultados.csv` (12 columnas, sin PII).
 - **Flujo Dos Fuentes (`verificar_mapa.py`):** entrada → Normalizer (`resultados.csv` o `--normalizer-csv` existente) → SiteGIS/CROMO (`resultados_mapa.csv`, 14 columnas compatibles con `calcular_alturas.py`) → `resultados_comparativa.csv` (28 columnas con `decision` y `motivo_decision`). También admite `--solo-sitegis`.
 - **Flujo App de escritorio (`app_escritorio.py`, `ADR 0011` y `0012`):** portal BIRT → un CSV por sucursal en `reportes\<semana ISO>\` → turno por (semana, sucursal, caso) en la carpeta compartida → Normalizer + SiteGIS + comparativa en `revisiones\...` → a la carpeta compartida van solo los conteos por decisión.
+- **Portal de reportes (`ADR 0013`):** ignora el clic en el último reporte abierto; por eso siempre se pasa antes por "Comparación de GIS vs BDT". Esa opción tiene su propio "Run report": no confundirlo con el de "Casos Calles".
+- **Catálogo de áreas y distritos (`epe_tools/catalogo.py`):** el completo, con identificadores internos, vive en `%LOCALAPPDATA%\EPE-Tools\catalogo\`; al repo va solo `epe_tools/datos/catalogo.json`, con nombres. Los nombres de área vienen cortados a unos 30 caracteres.
 - **ID de cliente:** es texto. Los grandes clientes usan `dígitos-dígitos`; nunca convertir a número ni quitar el guion.
 - **Hallazgo real (`ADR 0006`):** el DOM (`i.normalizadoFont`) puede mostrar `"Cliente Normalizado"` cuando el campo real `estado` de la API es `"Sin datos"` (por `normalizado: "SI"`). Por eso `--modo api` es el modo principal y `--modo dom` queda solo como fallback.
 - **Nota de dominio (`ADR 0007`):** `sucursal`, `area`, `distrito` y `distrito_id` en `resultados.csv` provienen de la ficha administrativa de Normalizer y **no reemplazan** el chequeo geográfico en mapa de SiteGIS. En caso de conflicto de vinculación, ficha o estado incompleto, siempre se marca `REVISAR_*`.
@@ -20,7 +22,8 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
 
 - `main`: incluye `feature/estado_cliente`, `feature/chequeo_distrito` y `fix/reauth-normalizer-401`.
 - Rama `feature/sync_sheets` (sin mergear): sincronización con Google Sheets y `ADR 0010`.
-- Rama `feature/app_escritorio` (creada desde `main`): app tkinter, descarga BIRT, coordinación entre PCs, motor de revisión, instalador, lanzador y guía. Validados en vivo: la descarga de las 14 sucursales y el motor por consola (un caso completo, repetir y retomar). Pendiente validar en vivo: la app, el corte con Ctrl+C y la coordinación con dos PCs sobre la carpeta de red.
+- Rama `feature/app_escritorio` (creada desde `main`): app tkinter, descarga BIRT, coordinación entre PCs, motor de revisión, instalador, lanzador y guía. Validados en vivo: la descarga de las 14 sucursales, el motor por consola (un caso completo, repetir y retomar) y la carpeta de red desde una PC. Pendiente validar en vivo: el corte con Ctrl+C y la coordinación con dos PCs a la vez.
+- Rama `feature/reportes_catalogo` (creada desde `feature/app_escritorio`; mergear después de esa): arreglo del menú del portal, descarga de los reportes que faltan y catálogo de áreas y distritos. Todo validado en vivo.
 - **Próximas ramas:** historial semanal en SQLite con borrado lógico y comparación entre semanas, dashboard, tipificación, `feature/calculo_altura`, `feature/normalizar` y versión web.
 
 ## Comandos
@@ -32,6 +35,8 @@ py verificar_mapa.py --normalizer-csv resultados.csv                           #
 py verificar_mapa.py --solo-sitegis                                            # Solo SiteGIS (resultados_mapa.csv)
 py app_escritorio.py                                                           # App de escritorio (o iniciar_app.bat)
 py descargar_reportes.py --todas                                               # Descargar los reportes de la semana
+py -m epe_tools.catalogo --actualizar                                          # Leer áreas y distritos del portal
+py -m epe_tools.catalogo --exportar-nombres                                    # Regenerar epe_tools/datos/catalogo.json
 py -m epe_tools.revision --sucursal Centro --caso 2.5                          # Motor de revisión por consola
 py -m epe_tools.coordinacion --segundos 60                                     # Probar la carpeta compartida
 py -m compileall -q app_escritorio.py descargar_reportes.py verificar.py verificar_mapa.py epe_tools tests   # revisar sintaxis
@@ -43,13 +48,14 @@ py -m unittest discover -s tests -v                                            #
 - `app_escritorio.py`: ventana tkinter; solo interfaz
 - `descargar_reportes.py`: CLI de descarga del portal BIRT
 - `iniciar_app.bat` / `instalar.bat`: lanzador sin consola e instalación de dependencias (ASCII y CRLF)
-- `epe_tools/`: módulos reutilizables, sin `tkinter` (`config.py`, `navegador.py`, `fuentes.py`, `normalizer_api.py`, `estado_cliente.py`, `sitegis.py`, `comparativa.py`, `reportes.py`, `coordinacion.py`, `revision.py`, `tablero.py`, `tareas.py`, `consola.py`)
+- `epe_tools/`: módulos reutilizables, sin `tkinter` (`config.py`, `navegador.py`, `fuentes.py`, `normalizer_api.py`, `estado_cliente.py`, `sitegis.py`, `comparativa.py`, `reportes.py`, `coordinacion.py`, `revision.py`, `tablero.py`, `tareas.py`, `consola.py`, `instancia.py`, `catalogo.py`)
+- `epe_tools/datos/catalogo.json`: sucursales, áreas y distritos, solo nombres (generado, no editar a mano)
 - `config.example.json`: plantilla vacía para `config.local.json` (el real vive en `%LOCALAPPDATA%\EPE-Tools\`)
-- `tests/`: pruebas unitarias offline (`unittest`) con datos ficticios
+- `tests/`: pruebas unitarias offline (`unittest`) con datos ficticios; `portal_falso.py` imita el portal de reportes y usa Chrome sin ventana
 - `Silvio/EPE/`: scripts originales de referencia (no modificar mientras Silvio desarrolla `calcular_alturas.py`)
 - `docs/entorno.md`: preparación de la PC para desarrollar
 - `docs/guia_companeros.md`: puesta en marcha de la app en una PC nueva
-- `docs/adr/`: registros de decisiones (`0001` a `0009`, `0011` y `0012`; el `0010` está en `feature/sync_sheets`)
+- `docs/adr/`: registros de decisiones (`0001` a `0009`, `0011` a `0013`; el `0010` está en `feature/sync_sheets`)
 
 ## Reglas
 
