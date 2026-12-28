@@ -3,18 +3,25 @@
 Imita lo observado en el portal verdadero:
 - el menú lateral se oculta solo al terminar de cargar y se reabre con el botón "Menu";
 - recuerda el último reporte abierto en localStorage e ignora el clic si es el mismo;
-- cada reporte se abre en un iframe con su propio botón "Run report".
+- cada reporte se abre en un iframe con su propio botón "Run report";
+- Sucursal, Área y Distrito se recargan en cascada, con la lista vieja a la vista hasta que llega
+  la nueva.
 """
 
 from __future__ import annotations
 
 import http.server
 import json
+import tempfile
 import threading
+import unittest
 import urllib.parse
+from pathlib import Path
 from typing import Any
 
-from epe_tools.reportes import COLUMNAS_REQUERIDAS
+from epe_tools.instancia import InstanciaUnica
+from epe_tools.navegador import abrir_sesion_chrome
+from epe_tools.reportes import COLUMNAS_REQUERIDAS, OpcionesReportes, VisorReportes
 
 PORTAL = """<html><body style="margin:0">
 <button aria-label="Menu" onclick="alternar()">menu</button>
@@ -75,10 +82,17 @@ CASOS = """<html><body>
 const CFG = __CFG__, q = i => document.getElementById(i), P = 'Parameter_SucursalAreaDistrito_';
 const S = q(P + 'Sucursal_selection'), A = q(P + 'Area_selection'), D = q(P + 'Distrito_selection');
 const llenar = (s, l) => { s.length = 0; l.forEach((t, i) => s.add(new Option(t, i))); };
+// Como el portal real: la lista nueva reemplaza a la vieja de una sola vez y con demora
+const cascada = (s, l, total) => { s.length = 0; ['', total, ...l].forEach(t => s.add(new Option(t, t && 'id ' + t))); };
+const areas = () => CFG.areas[texto(S)] || { 'Area Demo': ['Distrito Demo'] };
 const texto = s => s.options[s.selectedIndex].text.trim();
 llenar(S, ['', ...CFG.sucursales]); llenar(A, ['TODAS']); llenar(D, ['TODOS']);
-S.onchange = () => setTimeout(() => { llenar(A, ['TODAS', 'Area Demo']); llenar(D, ['TODOS', 'Distrito Demo']); }, 300);
-A.onchange = () => setTimeout(() => llenar(D, ['TODOS', 'Distrito Demo']), 200);
+S.onchange = () => setTimeout(() => { cascada(A, Object.keys(areas()), 'TODAS'); D.length = 0; }, 300);
+A.onchange = () => {
+  const area = texto(A);
+  if (area === CFG.area_muda) return;
+  setTimeout(() => cascada(D, areas()[area] || [], 'TODOS'), 300);
+};
 if (CFG.dialogo_casos) setTimeout(() => { q('parameterDialog').style.display = 'block'; }, 100);
 let filtros = '';
 function aceptar() {
@@ -143,6 +157,9 @@ class PortalFalso:
             "dialogo_previo": False,
             "dialogo_casos": True,
             "sucursales": ["Sucursal Tecnica Centro", "Sucursal Tecnica Norte"],
+            "areas": {},  # sucursal -> área -> distritos; sin entrada, uno de ejemplo
+            "area_muda": None,  # área cuya lista de distritos nunca llega
+            "cargas_mudas": 99,  # en cuántas aperturas del reporte pasa eso
             "columnas": [*COLUMNAS_REQUERIDAS, "EXTRA"],
             **cfg,
         }
@@ -150,9 +167,59 @@ class PortalFalso:
     def html(self, ruta: str) -> str:
         if ruta == "/previo":
             return PREVIO.replace("__DIALOGO__", "block" if self.cfg["dialogo_previo"] else "none")
+        if ruta == "/casos":
+            self.cfg["cargas_mudas"] -= 1
+            if self.cfg["cargas_mudas"] < 0:
+                self.cfg["area_muda"] = None
         plantilla = {"/": PORTAL, "/casos": CASOS}.get(ruta, "")
         return plantilla.replace("__CFG__", json.dumps(self.cfg))
 
     def cerrar(self) -> None:
         self._servidor.shutdown()
         self._servidor.server_close()
+
+
+class CasoConPortal(unittest.TestCase):
+    """Base de los tests que navegan el portal falso.
+
+    Usa Chrome sin ventana y con un perfil temporal: no toca el perfil ni la sesión reales. Se
+    saltea si no hay Chrome o si hay una revisión, una descarga o la app abiertas en esta PC.
+    """
+
+    clase_visor: type[VisorReportes] = VisorReportes
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        instancia = InstanciaUnica()
+        if not instancia.adquirir():
+            raise unittest.SkipTest("Hay una revisión, una descarga o la app abiertas en esta PC.")
+        instancia.liberar()  # solo se consulta: el perfil de los tests es otro
+        carpeta = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(carpeta.cleanup)
+        cls.carpeta = Path(carpeta.name)
+        sesion = abrir_sesion_chrome(ruta_perfil=cls.carpeta / "perfil", headless=True)
+        try:
+            cls.contexto, cls.pagina = sesion.__enter__()
+        except Exception as exc:
+            raise unittest.SkipTest(f"No se pudo abrir Chrome ({type(exc).__name__}).") from None
+        cls.addClassCleanup(sesion.__exit__, None, None, None)
+        cls.portal = PortalFalso()
+        cls.addClassCleanup(cls.portal.cerrar)
+
+    def _visor(self, **cfg) -> VisorReportes:
+        self.portal.reiniciar(**cfg)
+        self.avisos: list[str] = []
+        return self.clase_visor(
+            self.contexto,
+            self.pagina,
+            {"url": self.portal.url},
+            OpcionesReportes(
+                dir_reportes=self.carpeta / "reportes",
+                timeout_paso_s=10,
+                timeout_reporte_s=15,
+                timeout_menu_s=1.5,
+                timeout_previo_s=1.0,
+            ),
+            input_fn=lambda _: self.fail("No debía pedir login"),
+            notificar_fn=self.avisos.append,
+        )

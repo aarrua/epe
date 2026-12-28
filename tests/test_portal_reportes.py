@@ -1,60 +1,16 @@
-"""Navegación del portal de reportes contra un portal falso local.
-
-Usa Chrome sin ventana y con un perfil temporal: no toca el perfil ni la sesión reales. Se
-saltea si no hay Chrome o si hay una revisión, una descarga o la app abiertas en esta PC.
-"""
+"""Navegación del portal de reportes contra el portal falso local (ver tests/portal_falso.py)."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from contextlib import nullcontext
-from pathlib import Path
 from unittest.mock import patch
 
-from epe_tools.coordinacion import InstanciaUnica
-from epe_tools.navegador import abrir_sesion_chrome
-from epe_tools.reportes import ErrorReporte, OpcionesReportes, VisorReportes, descargar_reportes
-from tests.portal_falso import PortalFalso
+from epe_tools.reportes import ErrorReporte, descargar_reportes
+from tests.portal_falso import CasoConPortal
 
 
-class TestMenuDelPortal(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        instancia = InstanciaUnica()
-        if not instancia.adquirir():
-            raise unittest.SkipTest("Hay una revisión, una descarga o la app abiertas en esta PC.")
-        cls.addClassCleanup(instancia.liberar)
-        carpeta = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        cls.addClassCleanup(carpeta.cleanup)
-        cls.carpeta = Path(carpeta.name)
-        sesion = abrir_sesion_chrome(ruta_perfil=cls.carpeta / "perfil", headless=True)
-        try:
-            cls.contexto, cls.pagina = sesion.__enter__()
-        except Exception as exc:
-            raise unittest.SkipTest(f"No se pudo abrir Chrome ({type(exc).__name__}).") from None
-        cls.addClassCleanup(sesion.__exit__, None, None, None)
-        cls.portal = PortalFalso()
-        cls.addClassCleanup(cls.portal.cerrar)
-
-    def _visor(self, **cfg) -> VisorReportes:
-        self.portal.reiniciar(**cfg)
-        self.avisos: list[str] = []
-        return VisorReportes(
-            self.contexto,
-            self.pagina,
-            {"url": self.portal.url},
-            OpcionesReportes(
-                dir_reportes=self.carpeta / "reportes",
-                timeout_paso_s=10,
-                timeout_reporte_s=15,
-                timeout_menu_s=1.5,
-                timeout_previo_s=1.0,
-            ),
-            input_fn=lambda _: self.fail("No debía pedir login"),
-            notificar_fn=self.avisos.append,
-        )
-
+class TestMenuDelPortal(CasoConPortal):
     def test_el_portal_falso_reproduce_el_bug(self) -> None:
         visor = self._visor(ultimo="casos")
         visor._abrir_portal()

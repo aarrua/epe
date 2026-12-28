@@ -1,0 +1,635 @@
+{
+  "version": 1,
+  "actualizado": "2026-12-28",
+  "nota": "Nombres tal como los muestra el portal, que corta los de área a unos 30 caracteres: no completarlos a mano ni compararlos por igualdad con nombres completos.",
+  "sucursales": [
+    {
+      "nombre": "Sucursal Tecnica Centro",
+      "areas": [
+        {
+          "nombre": "Área Técnica Esperanza",
+          "distritos": [
+            "Colonia Cavour",
+            "Esperanza",
+            "Humboldt",
+            "Pujato Norte"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Laguna Paiva",
+          "distritos": [
+            "Arroyo Aguiar",
+            "Campo Andino",
+            "Candioti",
+            "Laguna Paiva",
+            "Llambi Campbell",
+            "Monte Vera",
+            "Nelson",
+            "Recreo"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Progreso",
+          "distritos": [
+            "Colonia Rivadavia",
+            "Cululú",
+            "Elisa",
+            "Felicia",
+            "Grutly",
+            "Hipatia",
+            "Ituzaingó",
+            "Jacinto L Arauz",
+            "La Pelada",
+            "María Luisa",
+            "Nuevo Torino",
+            "Progreso",
+            "Providencia",
+            "Santo Domingo",
+            "Sarmiento",
+            "Soledad",
+            "Soutomayor"
+          ]
+        },
+        {
+          "nombre": "Área Técnica San Carlos",
+          "distritos": [
+            "Campo Piaggio",
+            "Gessler",
+            "Gálvez",
+            "Loma Alta",
+            "López",
+            "Matilde",
+            "San Carlos Centro",
+            "San Carlos Norte",
+            "San Carlos Sud",
+            "Santa Clara de Buena Vista"
+          ]
+        },
+        {
+          "nombre": "Área Técnica San Jerónimo Nort",
+          "distritos": [
+            "Colonia San Jose",
+            "Empalme San Carlos",
+            "Franck",
+            "Las Tunas",
+            "Pilar",
+            "Sa Pereyra",
+            "San Agustín",
+            "San Jerónimo Norte",
+            "San Jerónimo del Sauce",
+            "San Mariano",
+            "Santa María Centro",
+            "Santa María Norte"
+          ]
+        },
+        {
+          "nombre": "Área Técnica San Justo",
+          "distritos": [
+            "Cabal",
+            "Cacique Ariacaiquin",
+            "Cayastacito",
+            "Colonia Angeloni",
+            "Colonia Esther",
+            "Emilia",
+            "Marcelino Escalada",
+            "Naré",
+            "Ramayón",
+            "San Bernardo SJ",
+            "San Justo",
+            "Videla"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Constitucion",
+      "areas": [
+        {
+          "nombre": "Área Técnica Alvarez",
+          "distritos": [
+            "Acebal",
+            "Arminda",
+            "Carmen del Sauce",
+            "Coronel Arnold",
+            "Coronel Dominguez",
+            "Pavón Arriba",
+            "Peyrano",
+            "Piñero",
+            "Pueblo Muñoz",
+            "Santa Teresa",
+            "Soldini",
+            "Villa Amelia",
+            "Álvarez"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Arroyo Seco",
+          "distritos": [
+            "Arroyo Seco",
+            "Estación Alvear",
+            "General Lagos",
+            "Pueblo Esther",
+            "Villa Gobernador Gálvez"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Constitución",
+          "distritos": [
+            "Albarellos",
+            "Cepeda",
+            "Coronel Bogado",
+            "Empalme Villa Constitución",
+            "Fighiera",
+            "General Gelly",
+            "Godoy",
+            "J. B. Molina",
+            "La Vanguardia",
+            "Pavón",
+            "Rueda",
+            "Sanchez",
+            "Sargento Cabral",
+            "Theobald",
+            "Uranga",
+            "Villa Constitución"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Noroeste",
+      "areas": [
+        {
+          "nombre": "Área Técnica Ceres",
+          "distritos": [
+            "Ambrosetti",
+            "Ceres",
+            "Hersilia",
+            "La Rubia",
+            "Montefiore"
+          ]
+        },
+        {
+          "nombre": "Área Técnica San Cristobal",
+          "distritos": [
+            "Capivara",
+            "Colonia La Clara",
+            "Esteban Rams",
+            "Huanqueros",
+            "La Cabral",
+            "La Lucila",
+            "Las Avispas",
+            "Portugalete",
+            "San Cristóbal",
+            "Santurce",
+            "Villa Saralegui",
+            "Ñanducita"
+          ]
+        },
+        {
+          "nombre": "Área Técnica San Guillermo",
+          "distritos": [
+            "Arrufo",
+            "Colonia Ana",
+            "Colonia Bossi",
+            "Colonia Dos Rosas",
+            "Colonia Rosa",
+            "Monte Oscuridad",
+            "San Guillermo",
+            "Suardi",
+            "Villa Trinidad"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Sunchales",
+          "distritos": [
+            "Colonia Bicha",
+            "Colonia Raquel",
+            "Hugentobler",
+            "Palacios",
+            "Sunchales",
+            "Tacural",
+            "Tacurales"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Tostado",
+          "distritos": [
+            "Gato Colorado",
+            "Gregoria Pérez de Denis",
+            "Juan de Garay",
+            "Logroño",
+            "Pozo Borrado",
+            "San Bernardo 9dJ",
+            "Santa Margarita",
+            "Tostado",
+            "Villa Minetti"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Oeste",
+      "areas": [
+        {
+          "nombre": "Área Técnica Cañada de Gomez",
+          "distritos": [
+            "Armstrong",
+            "Bustinza",
+            "Cañada de Gomez",
+            "Tortugas",
+            "Villa Eloísa"
+          ]
+        },
+        {
+          "nombre": "Área Técnica El Trebol",
+          "distritos": [
+            "Carlos Pellegrini",
+            "Casas",
+            "Cañada Rosquín",
+            "El Trébol",
+            "Landeta",
+            "Las Bandurrias",
+            "Los Cardos",
+            "María Susana",
+            "Piamonte"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Las Rosas",
+          "distritos": [
+            "Bouquet",
+            "Centeno",
+            "Clason",
+            "Las Parejas",
+            "Las Rosas",
+            "Montes de Oca",
+            "San Genaro"
+          ]
+        },
+        {
+          "nombre": "Área Técnica San Jorge",
+          "distritos": [
+            "Castelar",
+            "Colonia Belgrano",
+            "Crispi",
+            "Las Petacas",
+            "San Jorge",
+            "Sastre",
+            "Traill"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Rafaela",
+      "areas": [
+        {
+          "nombre": "Área Técnica Agencia Rafaela",
+          "distritos": [
+            "Aurelia",
+            "Bauer y Sigel",
+            "Colonia Castellanos",
+            "Coronel Fraga",
+            "Egusquiza",
+            "Fidela",
+            "Lehmann",
+            "Presidente Roca",
+            "Pueblo Marini",
+            "Ramona",
+            "Saguier",
+            "San Antonio",
+            "Santa Clara de Saguier",
+            "Susana",
+            "Vila",
+            "Villa San José"
+          ]
+        },
+        {
+          "nombre": "Área Técnica María Juana",
+          "distritos": [
+            "Angélica",
+            "Clucellas",
+            "Colonia Cello",
+            "Colonia Iturraspe",
+            "Colonia Margarita",
+            "Esmeralda",
+            "Estación Clucellas",
+            "Eustolia",
+            "Frontera",
+            "Garibaldi",
+            "Josefina",
+            "María Juana",
+            "San Martín de las Escobas",
+            "San Vicente",
+            "Zenón Pereyra"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Rafaela",
+          "distritos": [
+            "Bella Italia",
+            "Rafaela"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Rafaela Norte",
+          "distritos": [
+            "Ataliva",
+            "Colonia Aldao",
+            "Colonia Bigand",
+            "Constanza",
+            "Curupaytí",
+            "Eusebia",
+            "Galisteo",
+            "Humberto I",
+            "Las Palmeras",
+            "Mauá",
+            "Moises Ville",
+            "Monigotes",
+            "Virginia"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Reconquista",
+      "areas": [
+        {
+          "nombre": "Área Técnica Calchaqui",
+          "distritos": [
+            "Aguará",
+            "Calchaquí",
+            "Colonia Dolores",
+            "Gobernador Crespo",
+            "La Camila",
+            "La Criolla",
+            "La Gallareta",
+            "La Penca y Caraguatá",
+            "Margarita",
+            "Pedro Gómez Cello",
+            "San Martín Norte",
+            "Silva",
+            "Vera y Pintado"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Reconquista",
+          "distritos": [
+            "Avellaneda",
+            "Berna",
+            "Colonia Durán",
+            "El Arazá",
+            "La Sarita",
+            "Los Laureles",
+            "Malabrigo",
+            "Nicanor Molinas",
+            "Reconquista",
+            "Romang"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Vera",
+          "distritos": [
+            "Fortín Olmos",
+            "Toba",
+            "Vera"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Villa Ocampo",
+          "distritos": [
+            "Arroyo Ceibal",
+            "Cañada Ombu",
+            "El Rabón",
+            "El Sombrerito",
+            "Florencia",
+            "Garabato",
+            "Golondrina",
+            "Guadalupe Norte",
+            "Ingeniero Chanourdie",
+            "Intiyaco",
+            "Lanteri",
+            "Las Garzas",
+            "Las Toscas",
+            "Los Amores",
+            "San Antonio de Obligado",
+            "Tacuarendí",
+            "Tartagal",
+            "Villa Ana",
+            "Villa Guillermina",
+            "Villa Ocampo"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Rosario",
+      "areas": [
+        {
+          "nombre": "Área Técnica Rosario",
+          "distritos": [
+            "Rosario"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Rosario Norte",
+      "areas": [
+        {
+          "nombre": "Área Técnica Capitán Bermúdez",
+          "distritos": [
+            "Capitán Bermúdez",
+            "Fray Luis Beltrán",
+            "Granadero Baigorria",
+            "Ibarlucea"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Rosario Oeste",
+      "areas": [
+        {
+          "nombre": "Área Técnica Funes",
+          "distritos": [
+            "Funes",
+            "Pérez",
+            "Zavalla"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica San Lorenzo",
+      "areas": [
+        {
+          "nombre": "Área Técnica Carcaraña",
+          "distritos": [
+            "Carcaraña",
+            "Correa",
+            "San Gerónimo Sur"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Roldán",
+          "distritos": [
+            "Roldán"
+          ]
+        },
+        {
+          "nombre": "Área Técnica San Lorenzo",
+          "distritos": [
+            "Aldao",
+            "Andino",
+            "Oliveros",
+            "Puerto San Martín",
+            "Ricardone",
+            "San Lorenzo",
+            "Timbúes"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Totoras",
+          "distritos": [
+            "Carrizales",
+            "Estación Díaz",
+            "Lucio V López",
+            "Luis Palacios",
+            "Salto Grande",
+            "Serodino",
+            "Totoras"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Santa Fe",
+      "areas": [
+        {
+          "nombre": "Área Técnica Santa Fe",
+          "distritos": [
+            "Arroyo Leyes",
+            "San José del Rincón",
+            "Santa Fe",
+            "Santa Rosa",
+            "Santo Tomé",
+            "Sauce Viejo"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Santa Fe Nor",
+      "areas": [
+        {
+          "nombre": "Área Técnica San Javier",
+          "distritos": [
+            "Alejandra",
+            "Cayastá",
+            "Colonia Mascías",
+            "Colonia Teresa",
+            "Helvecia",
+            "La Brava",
+            "Saladero Cabal",
+            "San Javier"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Santa Fe Sur",
+      "areas": [
+        {
+          "nombre": "Área Técnica Coronda",
+          "distritos": [
+            "Arocena",
+            "Barrancas",
+            "Bernardo de Irigoyen",
+            "Casalegno",
+            "Coronda",
+            "Desvío Arijón",
+            "Irigoyen Pueblo",
+            "Larrechea",
+            "Maciel",
+            "Monje",
+            "Puerto Gaboto",
+            "San Eugenio",
+            "San Fabián"
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Sucursal Tecnica Sur",
+      "areas": [
+        {
+          "nombre": "Área Técnica Casilda",
+          "distritos": [
+            "Arequito",
+            "Arteaga",
+            "Bigand",
+            "Casilda",
+            "Chabás",
+            "Fuentes",
+            "Los Molinos",
+            "Pujato",
+            "San José de la Esquina",
+            "Sanford",
+            "Villa Mugueta"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Firmat",
+          "distritos": [
+            "Alcorta",
+            "Berabevú",
+            "Bombal",
+            "Cafferata",
+            "Cañada del Ucle",
+            "Chañar Ladeado",
+            "Firmat",
+            "Godekén",
+            "Los Quirquinchos",
+            "Miguel Torres",
+            "Máximo Paz",
+            "Villada"
+          ]
+        },
+        {
+          "nombre": "Área Técnica Venado Tuerto",
+          "distritos": [
+            "Aarón Castellanos",
+            "Amenabar",
+            "Carmen",
+            "Carreras",
+            "Chapuy",
+            "Chovet",
+            "Christophersen",
+            "Diego de Alvear",
+            "Elortondo",
+            "Hughes",
+            "Juncal",
+            "La Chispa",
+            "Labordeboy",
+            "Lazzarino",
+            "Maggiolo",
+            "María Teresa",
+            "Melincué",
+            "Murphy",
+            "Rufino",
+            "San Eduardo",
+            "San Francisco",
+            "San Gregorio",
+            "Sancti Spíritu",
+            "Santa Isabel",
+            "Teodelina",
+            "Venado Tuerto",
+            "Villa Cañás",
+            "Wheelwright"
+          ]
+        }
+      ]
+    }
+  ]
+}
