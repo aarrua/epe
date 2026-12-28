@@ -5,6 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Corregido
+- `epe_tools/coordinacion.py`: "Permission denied" en carpetas de red que niegan "escribir atributos". Ahí Windows no deja reabrir para escribir un archivo existente, así que el latido y la hora del servidor fallaban y el turno vencía. Ahora siempre se crea un archivo nuevo y se reemplaza. Los errores informan la operación y el código, sin rutas.
 - `epe_tools/navegador.py` y `epe_tools/consola.py`: Ctrl+C o cerrar Chrome ya no muestran un traceback de Playwright. El primer Ctrl+C cancela en orden (cierra Chrome, suelta el turno y avisa que lo consultado quedó guardado) y el segundo corta. El turno se libera aunque se haya dado por perdido por un corte de red.
 - `epe_tools/reportes.py`: los `FSCLIENTID` de grandes clientes (`dígitos-dígitos`) son válidos y ya no generan aviso; el ID se trata siempre como texto y conserva el guion en todo el recorrido.
 - `epe_tools/estado_cliente.py`: al reautenticar tras `HTTP 401`/`403`/HTML, limpia `localStorage`, `sessionStorage` y cookies del dominio de Normalizer antes de recargar, evitando recapturar el mismo token vencido desde el perfil persistente de Chrome.

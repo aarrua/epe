@@ -57,7 +57,7 @@ py -m unittest discover -s tests -v                                            #
 - No modificar nada dentro de `Silvio/EPE/` sin coordinación explícita.
 - El repositorio es público: nunca incluir IDs reales, datos de clientes (`fullName`, `planRutaFolio`, `fullAddress`), URLs internas, IPs, credenciales, tokens JWT ni rutas con nombres de usuario de Windows (usar `%LOCALAPPDATA%` o rutas genéricas).
 - No guardar credenciales ni tokens en el repositorio; la configuración real vive en `%LOCALAPPDATA%\EPE-Tools\config.local.json`, el token `authorization` vive solo en memoria y el login automático siempre tiene fallback a login manual.
-- En la carpeta compartida solo metadatos y cantidades: nunca IDs ni datos de clientes. Cada PC escribe solo sus archivos.
+- En la carpeta compartida solo metadatos y cantidades: nunca IDs ni datos de clientes. Cada PC escribe solo sus archivos y nunca reabre uno existente para escribir (crear + `os.replace`, `ADR 0011`).
 - Los registros y mensajes de la app no muestran IDs, URLs, rutas ni credenciales.
 - Ante la duda, marcar `REVISAR` / `REVISAR_*` (o `NO_DISPONIBLE` para estado ausente); nunca suponer un estado.
 - Cada cambio de comportamiento se anota en `CHANGELOG.md`.

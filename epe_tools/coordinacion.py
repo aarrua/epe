@@ -4,12 +4,16 @@ Cada intento de revisar (semana, sucursal, caso) es un "turno" numerado con tres
 que escribe únicamente la PC dueña del turno:
 
     <semana>/turnos/<sucursal>__<caso>.0001.lock     creación exclusiva: quién y desde cuándo
-    <semana>/turnos/<sucursal>__<caso>.0001.latido   se reescribe cada ~30 s; solo importa su fecha
+    <semana>/turnos/<sucursal>__<caso>.0001.latido   se reemplaza cada ~30 s; solo importa su fecha
     <semana>/turnos/<sucursal>__<caso>.0001.fin      cómo terminó (revisado con conteos, o liberado)
 
 Nadie borra ni pisa archivos ajenos: si un turno terminó o venció, el siguiente se toma creando
 el número que sigue. Como esa creación es exclusiva, dos PCs no pueden tomarlo a la vez, y la
 dueña anterior descubre que perdió el turno al ver que existe uno posterior.
+
+Nunca se reabre para escribir un archivo que ya existe: se crea uno nuevo y se reemplaza. Hay
+carpetas de red que niegan "escribir atributos", y ahí Windows rechaza reabrir un archivo propio
+aunque permita crear, renombrar y borrar.
 
 Los vencimientos se miden con las fechas que pone el servidor de archivos, no con el reloj de
 cada PC. Solo se guardan metadatos: nunca IDs ni datos de clientes. No importa tkinter.
@@ -18,15 +22,18 @@ cada PC. Solo se guardan metadatos: nunca IDs ni datos de clientes. No importa t
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import re
 import threading
 import time
+import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Iterator, Sequence
 
 from epe_tools.config import cargar_config, obtener_directorio_datos_local
 from epe_tools.fuentes import escribir_csv_atomico
@@ -132,10 +139,31 @@ def validar_conteos(conteos: dict[str, int]) -> dict[str, int]:
     return dict(conteos)
 
 
+@contextmanager
+def _operacion(nombre: str) -> Iterator[None]:
+    """Anota en el OSError qué se estaba haciendo; vale la anotación más cercana a la falla."""
+    try:
+        yield
+    except OSError as exc:
+        if not hasattr(exc, "operacion"):
+            exc.operacion = nombre  # type: ignore[attr-defined]
+        raise
+
+
+def _diagnostico(exc: OSError) -> str:
+    """Operación y código de error, sin la ruta ni el nombre del servidor."""
+    codigos = []
+    if exc.errno is not None:
+        codigos.append(f"{errno.errorcode.get(exc.errno, 'errno')} {exc.errno}")
+    if getattr(exc, "winerror", None):
+        codigos.append(f"Windows {exc.winerror}")
+    operacion = getattr(exc, "operacion", "acceder a la carpeta")
+    return f"falló al {operacion} ({', '.join(codigos) or 'sin código'}: {exc.strerror or type(exc).__name__})"
+
+
 def _error_de_red(exc: OSError) -> ErrorCoordinacion:
-    """Convierte un OSError sin exponer la ruta ni el nombre del servidor."""
-    motivo = exc.strerror or type(exc).__name__
-    return ErrorCoordinacion(f"No se pudo usar la carpeta compartida: {motivo}.")
+    """Convierte un OSError en un mensaje con diagnóstico, sin exponer la ruta."""
+    return ErrorCoordinacion(f"No se pudo usar la carpeta compartida: {_diagnostico(exc)}.")
 
 
 def _iso(marca: float) -> str:
@@ -178,9 +206,10 @@ class Coordinador:
         repo = Path(__file__).resolve().parents[1]
         try:
             # No se crea la raíz: si falta, casi seguro la ruta está mal o la red está caída
-            if not self.raiz.is_dir():
-                raise ErrorCoordinacion("La carpeta compartida no existe o no está accesible.")
-            real = self.raiz.resolve()
+            with _operacion("ubicar la carpeta"):
+                if not self.raiz.is_dir():
+                    raise ErrorCoordinacion("La carpeta compartida no existe o no está accesible.")
+                real = self.raiz.resolve()
         except OSError as exc:
             raise _error_de_red(exc) from None
         if real == repo or repo in real.parents:
@@ -210,11 +239,14 @@ class Coordinador:
         return self.raiz / semana / "turnos"
 
     def _ahora_servidor(self) -> float:
-        """Hora del servidor de archivos: la fecha que le pone a un archivo recién escrito."""
-        ruta = self.raiz / "relojes" / f"{self.alias}.txt"
-        ruta.parent.mkdir(exist_ok=True)
-        _escribir_en_disco(ruta, b"reloj")
-        return ruta.stat().st_mtime
+        """Hora del servidor de archivos: la fecha que le pone a un archivo recién creado."""
+        ruta = self.raiz / f"_reloj_{uuid.uuid4().hex}.tmp"
+        try:
+            with _operacion("leer la hora del servidor"):
+                _crear_en_disco(ruta, b"reloj")
+                return ruta.stat().st_mtime
+        finally:
+            _borrar_si_se_puede(ruta)
 
     @staticmethod
     def _ultimo_turno(directorio: Path, clave: str, conocido: int = 0) -> int:
@@ -232,7 +264,8 @@ class Coordinador:
             base = f"{clave}.{turno:04d}"
             lock, latido, fin = (directorio / f"{base}.{ext}" for ext in ("lock", "latido", "fin"))
             if fin.exists():
-                datos = _leer_json(fin)
+                with _operacion("leer un turno terminado"):
+                    datos = _leer_json(fin)
                 if datos.get("estado") != REVISADO:
                     continue
                 crudos = datos.get("conteos")
@@ -244,10 +277,11 @@ class Coordinador:
                     sucursal, caso, REVISADO, _alias_leido(datos), str(datos.get("fecha", "")), conteos
                 )
             if turno == ultimo:
-                inicio = lock.stat().st_mtime
-                actividad = max(inicio, latido.stat().st_mtime if latido.exists() else 0.0)
-                if ahora - actividad <= self.vencimiento_s:
-                    return EstadoCaso(sucursal, caso, EN_CURSO, _alias_leido(_leer_json(lock)), _iso(inicio))
+                with _operacion("leer un turno en curso"):
+                    inicio = lock.stat().st_mtime
+                    actividad = max(inicio, latido.stat().st_mtime if latido.exists() else 0.0)
+                    if ahora - actividad <= self.vencimiento_s:
+                        return EstadoCaso(sucursal, caso, EN_CURSO, _alias_leido(_leer_json(lock)), _iso(inicio))
         return EstadoCaso(sucursal, caso)
 
     # --- Consultas ---
@@ -269,7 +303,9 @@ class Coordinador:
         try:
             ultimos: dict[str, int] = {}
             if directorio.is_dir():
-                for nombre in os.listdir(directorio):
+                with _operacion("listar los turnos"):
+                    nombres = os.listdir(directorio)
+                for nombre in nombres:
                     partes = _PATRON_LOCK.fullmatch(nombre)
                     if partes:
                         clave = partes["clave"]
@@ -294,7 +330,8 @@ class Coordinador:
         """Toma el turno o explica por qué no: EnCursoEnOtraPC, o YaRevisado si no se pidió repetir."""
         clave, directorio = clave_archivo(sucursal, caso), self._dir_turnos(semana)
         try:
-            directorio.mkdir(parents=True, exist_ok=True)
+            with _operacion("crear la carpeta de la semana"):
+                directorio.mkdir(parents=True, exist_ok=True)
             ultimo = 0
             for _ in range(5):
                 ultimo = self._ultimo_turno(directorio, clave, ultimo)
@@ -306,12 +343,12 @@ class Coordinador:
                     if actual.estado == REVISADO and not repetir:
                         raise YaRevisado(actual)
                 lock = directorio / f"{clave}.{ultimo + 1:04d}.lock"
+                datos = {"pc": self.alias, "desde": _iso(ahora), **_ident(semana, sucursal, caso)}
                 try:
-                    descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0))
+                    with _operacion("tomar el turno"):
+                        _crear_en_disco(lock, _a_json(datos))
                 except FileExistsError:
                     continue  # otra PC ganó por un instante: se vuelve a leer quién es
-                with os.fdopen(descriptor, "wb") as archivo:
-                    archivo.write(_a_json({"pc": self.alias, "desde": _iso(ahora), **_ident(semana, sucursal, caso)}))
                 return Bloqueo(self, directorio, clave, ultimo + 1, semana, sucursal, caso)
         except OSError as exc:
             raise _error_de_red(exc) from None
@@ -334,11 +371,12 @@ class Coordinador:
             filas.append(fila)
         destino = self.raiz / semana / "resumen" / self.alias / ARCHIVO_RESUMEN
         try:
-            return escribir_csv_atomico(destino, columnas, filas)
+            with _operacion("escribir el resumen"):
+                return escribir_csv_atomico(destino, columnas, filas)
         except OSError as exc:
             raise ErrorCoordinacion(
                 "No se pudo escribir el resumen semanal (¿está abierto en Excel?): "
-                f"{exc.strerror or type(exc).__name__}."
+                f"{_diagnostico(exc)}."
             ) from None
 
 
@@ -350,12 +388,40 @@ def _a_json(datos: dict[str, Any]) -> bytes:
     return json.dumps(datos, ensure_ascii=False, indent=1).encode("utf-8")
 
 
-def _escribir_en_disco(ruta: Path, contenido: bytes) -> None:
-    """Escribe y fuerza el envío al servidor, para que su fecha quede actualizada ya."""
-    with ruta.open("wb") as archivo:
+def _crear_en_disco(ruta: Path, contenido: bytes) -> None:
+    """Crea un archivo nuevo (falla si ya existe) y fuerza el envío al servidor."""
+    descriptor = os.open(ruta, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0))
+    with os.fdopen(descriptor, "wb") as archivo:
         archivo.write(contenido)
         archivo.flush()
         os.fsync(archivo.fileno())
+
+
+def _borrar_si_se_puede(ruta: Path) -> None:
+    try:
+        ruta.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _publicar(ruta: Path, contenido: bytes, *, esperas: Sequence[float] = (0.05, 0.2, 0.5)) -> None:
+    """Crea o actualiza un archivo propio con un temporal y os.replace, sin reabrir el existente.
+
+    Reintenta un instante porque otra PC o el antivirus pueden estar leyéndolo justo ahora.
+    """
+    temporal = ruta.with_name(f"{ruta.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        _crear_en_disco(temporal, contenido)
+        for espera in (*esperas, None):
+            try:
+                os.replace(temporal, ruta)
+                return
+            except PermissionError:
+                if espera is None:
+                    raise
+                time.sleep(espera)
+    finally:
+        _borrar_si_se_puede(temporal)
 
 
 class Bloqueo:
@@ -388,7 +454,8 @@ class Bloqueo:
         """Renueva el turno. Lanza BloqueoPerdido si otra PC ya tomó el siguiente."""
         try:
             self._verificar_vigente()
-            _escribir_en_disco(self._archivo("latido"), b"latido")
+            with _operacion("renovar el latido"):
+                _publicar(self._archivo("latido"), b"latido")
         except OSError as exc:
             raise _error_de_red(exc) from None
         self._ultimo_ok = time.monotonic()
@@ -435,9 +502,8 @@ class Bloqueo:
                     **self._ident,
                     **datos,
                 }
-                temporal = self._archivo("fin.tmp")
-                _escribir_en_disco(temporal, _a_json(contenido))
-                os.replace(temporal, self._archivo("fin"))
+                with _operacion("cerrar el turno"):
+                    _publicar(self._archivo("fin"), _a_json(contenido))
                 self.terminado = True
                 break
             except OSError as exc:
@@ -506,15 +572,6 @@ class InstanciaUnica:
             self._archivo = None
 
 
-def _borrar_reloj(coordinador: Coordinador) -> None:
-    """Quita la marca horaria propia; la carpeta 'relojes' se va cuando queda vacía."""
-    try:
-        (coordinador.raiz / "relojes" / f"{coordinador.alias}.txt").unlink(missing_ok=True)
-        (coordinador.raiz / "relojes").rmdir()
-    except OSError:
-        pass
-
-
 def limpiar_prueba(coordinador: Coordinador) -> bool:
     """Borra lo que crea la prueba manual, incluidos restos de una prueba cortada en otra PC.
 
@@ -525,12 +582,11 @@ def limpiar_prueba(coordinador: Coordinador) -> bool:
     sucursal, caso = PRUEBA
     clave = clave_archivo(sucursal, caso)
     if coordinador.estado(SEMANA_PRUEBA, sucursal, caso).estado == EN_CURSO:
-        _borrar_reloj(coordinador)
         return False
     # Los .lock van primero para no dejar a la vista turnos a medio borrar
     archivos = [
         *sorted(base.glob(f"turnos/{clave}.*.lock")),
-        *base.glob(f"turnos/{clave}.*.latido"),
+        *base.glob(f"turnos/{clave}.*.latido*"),
         *base.glob(f"turnos/{clave}.*.fin*"),
         *base.glob(f"resumen/*/{ARCHIVO_RESUMEN}"),
     ]
@@ -539,7 +595,6 @@ def limpiar_prueba(coordinador: Coordinador) -> bool:
             ruta.unlink() if ruta in archivos else ruta.rmdir()
         except OSError:
             continue  # ya no estaba, o la carpeta tiene algo que no es de la prueba
-    _borrar_reloj(coordinador)
     return not base.exists()
 
 
@@ -582,7 +637,6 @@ def main(argv: list[str] | None = None) -> int:
             coordinador.generar_resumen(SEMANA_PRUEBA, [PRUEBA[0]])
             print("OK: turno cerrado como revisado y resumen generado, todo en una semana ficticia.")
         except EnCursoEnOtraPC as exc:
-            _borrar_reloj(coordinador)
             print(f"BLOQUEADO (es lo esperado en la segunda PC): {exc}")
             return 2
         except KeyboardInterrupt:
