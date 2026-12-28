@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from epe_tools.navegador import configurar_entorno_certificados_sistema
+from epe_tools.navegador import PerfilEnUso, _perfil_reservado, configurar_entorno_certificados_sistema
 
 
 class TestNavegador(unittest.TestCase):
@@ -22,6 +24,16 @@ class TestNavegador(unittest.TestCase):
             valor = configurar_entorno_certificados_sistema()
             self.assertEqual(valor, "0")
             self.assertEqual(os.environ.get("NODE_USE_SYSTEM_CA"), "0")
+
+    def test_el_perfil_de_chrome_lo_usa_una_tarea_a_la_vez(self) -> None:
+        with tempfile.TemporaryDirectory() as carpeta:
+            perfil = Path(carpeta) / "perfil"
+            with _perfil_reservado(perfil):
+                with self.assertRaisesRegex(PerfilEnUso, "revisión o una descarga"):
+                    with _perfil_reservado(perfil):
+                        self.fail("No debía abrirse")
+            with _perfil_reservado(perfil):
+                pass  # al terminar la otra tarea queda libre
 
 
 if __name__ == "__main__":

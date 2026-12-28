@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
+from unittest.mock import patch
 
 from epe_tools.coordinacion import InstanciaUnica
 from epe_tools.navegador import abrir_sesion_chrome
-from epe_tools.reportes import ErrorReporte, OpcionesReportes, VisorReportes
+from epe_tools.reportes import ErrorReporte, OpcionesReportes, VisorReportes, descargar_reportes
 from tests.portal_falso import PortalFalso
 
 
@@ -99,6 +101,25 @@ class TestMenuDelPortal(unittest.TestCase):
             [{"filtros": "Sucursal Tecnica Norte|TODAS|TODOS|-- Todos --", "formato": "csv",
               "separador": "coma", "utf": "true"}],
         )
+
+    def test_solo_faltantes_saltea_los_validos(self) -> None:
+        visor = self._visor()
+        semana, estados = "2026-W53", []
+
+        def bajar() -> list[str]:
+            sesion = nullcontext((self.contexto, self.pagina))
+            with patch("epe_tools.reportes.abrir_sesion_chrome", return_value=sesion):
+                resultados = descargar_reportes(
+                    {"reportes": visor.config}, None, visor.opciones, semana=semana, solo_faltantes=True,
+                    on_estado=lambda s, e: estados.append((s, e)), notificar_fn=self.avisos.append,
+                )
+            self.assertTrue(all(r.ok for r in resultados))
+            return [r.sucursal for r in resultados]
+
+        visor.descargar("Sucursal Tecnica Centro", semana)
+        self.assertEqual(bajar(), ["Sucursal Tecnica Norte"])
+        self.assertEqual({s for s, _ in estados}, {"Sucursal Tecnica Norte"})
+        self.assertEqual(bajar(), [])
 
 
 if __name__ == "__main__":

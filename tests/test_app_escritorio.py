@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
 import time
 import tkinter as tk
 import unittest
@@ -15,10 +16,22 @@ import app_escritorio
 from app_escritorio import COLORES, App, texto_celda
 from epe_tools.config import cargar_config, guardar_config
 from epe_tools.coordinacion import EN_CURSO, LIBRE, REVISADO, Coordinador, EstadoCaso
-from epe_tools.reportes import COLUMNAS_REQUERIDAS, ruta_reporte, semana_iso
+from epe_tools.reportes import (
+    COLUMNAS_REQUERIDAS,
+    DESCARGADA,
+    DESCARGANDO,
+    EN_ESPERA,
+    FALLIDA,
+    ReporteCasos,
+    ResultadoSucursal,
+    ruta_reporte,
+    semana_iso,
+)
 from epe_tools.revision import HECHO, SALTEADO_EN_CURSO, ResultadoCaso, ResumenRevision
 
 CENTRO = "Sucursal Tecnica Centro"
+NORTE = "Sucursal Tecnica Norte"
+OESTE = "Sucursal Tecnica Oeste"
 
 
 class TestTextoCelda(unittest.TestCase):
@@ -49,10 +62,7 @@ class TestApp(unittest.TestCase):
         config["coordinacion"] |= {"carpeta": str(red), "alias": "PC 1"}
         config["cromo"]["url"] = "https://cromo.ejemplo.local"
         guardar_config(config)
-        ruta = ruta_reporte(CENTRO, self.semana)
-        ruta.parent.mkdir(parents=True)
-        filas = [f"10000{i},Caso {c}: demo,{CENTRO},A,D,1,C,1,x" for i, c in enumerate(("1", "1", "2.5"))]
-        ruta.write_text("\n".join([",".join(COLUMNAS_REQUERIDAS), *filas]), encoding="utf-8-sig")
+        self._reporte(CENTRO, "1", "1", "2.5")
 
         self.dialogos: list[tuple[str, str]] = []
         self.respuesta = True
@@ -60,6 +70,12 @@ class TestApp(unittest.TestCase):
             parche = patch.object(app_escritorio.messagebox, nombre, side_effect=self._dialogo(nombre))
             parche.start()
             self.addCleanup(parche.stop)
+
+    def _reporte(self, sucursal: str, *casos: str) -> None:
+        ruta = ruta_reporte(sucursal, self.semana)
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        filas = [f"10000{i},Caso {c}: demo,{sucursal},A,D,1,C,1,x" for i, c in enumerate(casos)]
+        ruta.write_text("\n".join([",".join(COLUMNAS_REQUERIDAS), *filas]), encoding="utf-8-sig")
 
     def _dialogo(self, nombre: str) -> Callable[..., bool]:
         def responder(_titulo: str, texto: str, **_kw: Any) -> bool:
@@ -137,6 +153,78 @@ class TestApp(unittest.TestCase):
         self.assertIn("Falla en <id>", texto)
         self.assertNotIn("900000123", texto)
         self.assertEqual(str(app.boton_revisar["state"]), "normal")
+
+    def test_descargar_faltantes_muestra_el_avance_en_la_grilla(self) -> None:
+        paso = threading.Event()
+        pedidos: list[tuple[Any, bool, bool]] = []
+
+        def descargar(_config: Any, sucursales: Any, **kw: Any) -> list[ResultadoSucursal]:
+            pedidos.append((sucursales, kw["solo_faltantes"], kw["reintentar_al_final"]))
+            estado = kw["on_estado"]
+            for sucursal in (NORTE, OESTE):
+                estado(sucursal, EN_ESPERA)
+            estado(NORTE, DESCARGANDO)
+            paso.wait(5)
+            self._reporte(NORTE, "3")
+            estado(NORTE, DESCARGADA)
+            bien = ResultadoSucursal(NORTE, reporte=ReporteCasos())
+            kw["on_progress"]({"indice": 1, "total": 2, "resultado": bien})
+            estado(OESTE, FALLIDA)
+            return [bien, ResultadoSucursal(OESTE, error="demora")]
+
+        app = self._abrir(descargar_fn=descargar)
+        app.config["reportes"]["url"] = "https://reportes.ejemplo.local"
+        self.assertEqual(app.boton_faltantes["text"], "Faltan 13 reportes de esta semana: descargarlos")
+        self.assertIn("1 de 14 sucursales", app.var_coordinacion.get())
+        app.boton_faltantes.invoke()
+        self._hasta(app, lambda: NORTE in app._marcas and "descargando" in app._marcas[NORTE]["text"])
+        self.assertEqual(app._marcas[OESTE]["text"], "en espera")
+        self.assertEqual(app._marcas[CENTRO]["text"], "")
+        for boton in (app.boton_faltantes, app.boton_revisar, app.boton_descargar_todas):
+            self.assertEqual(str(boton["state"]), "disabled")
+        app.descargar_faltantes()  # ocupada: no arranca otra
+        paso.set()
+        self._hasta(app, lambda: bool(self.dialogos) and app.tablero.faltantes == 12)
+        self.assertEqual(pedidos, [(None, True, True)])
+        self.assertEqual(app._celdas[NORTE, "3"]["text"], "1")
+        self.assertEqual((app._marcas[NORTE]["text"], app._marcas[OESTE]["text"]), ("", "✗ falló"))
+        self.assertIn("Sucursal Tecnica Oeste: demora", self.dialogos[0][1])
+
+    def test_cancelar_la_descarga_y_no_arrancar_durante_una_revision(self) -> None:
+        llamadas: list[str] = []
+
+        def descargar(*_a: Any, **kw: Any) -> list[ResultadoSucursal]:
+            llamadas.append("descarga")
+            kw["on_estado"](NORTE, EN_ESPERA)
+            kw["cancel_event"].wait(5)
+            return [ResultadoSucursal(NORTE, error="cancelada")]
+
+        def revisar_falso(*_a: Any, **kw: Any) -> None:
+            kw["cancel_event"].wait(5)
+            raise RuntimeError("cortada")
+
+        app = self._abrir(descargar_fn=descargar, revisar_fn=revisar_falso)
+        app.config["reportes"]["url"] = "https://reportes.ejemplo.local"
+        app.revisar()
+        self.assertEqual(str(app.boton_faltantes["state"]), "disabled")
+        app.descargar_faltantes()
+        app.cancelar()
+        self._hasta(app, lambda: not app.trabajador.ocupado)
+        self.assertEqual(llamadas, [])
+
+        self.dialogos.clear()
+        app.descargar_faltantes()
+        self._hasta(app, lambda: NORTE in app._marcas)
+        app.cancelar()
+        self._hasta(app, lambda: not app.trabajador.ocupado)
+        self.assertEqual((llamadas, self.dialogos, app._descargas), (["descarga"], [], {}))
+        self.assertEqual(app.var_progreso.get(), "Cancelado.")
+
+    def test_boton_de_faltantes_con_la_semana_completa(self) -> None:
+        with patch("epe_tools.tablero.SUCURSALES_ESPERADAS", 1):
+            app = self._abrir()
+        self.assertIn("completos", app.boton_faltantes["text"])
+        self.assertEqual(str(app.boton_faltantes["state"]), "disabled")
 
     def test_accesos_se_guardan_solo_en_la_config_local(self) -> None:
         app = self._abrir()

@@ -8,7 +8,13 @@ from typing import Any
 
 from epe_tools.config import obtener_directorio_datos_local
 from epe_tools.coordinacion import Coordinador, ErrorCoordinacion, EstadoCaso
-from epe_tools.reportes import REPORTES_DIRNAME, leer_reporte, ruta_reporte
+from epe_tools.reportes import (
+    REPORTES_DIRNAME,
+    SUCURSALES_ESPERADAS,
+    leer_reporte,
+    reporte_corresponde,
+    ruta_reporte,
+)
 from epe_tools.revision import sucursales_descargadas
 
 
@@ -18,10 +24,12 @@ class Tablero:
 
     semana: str
     sucursales: list[str] = field(default_factory=list)
-    # Clientes por caso del reporte local; sin entrada si falta el reporte de esta semana
+    # Clientes por caso del reporte local; sin entrada si falta un reporte válido de esta semana
     clientes: dict[str, dict[str, int]] = field(default_factory=dict)
     estados: dict[tuple[str, str], EstadoCaso] = field(default_factory=dict)
     error_coordinacion: str = ""
+    # Reportes que faltan esta semana; None si todavía no se pudo mirar
+    faltantes: int | None = None
 
 
 class LectorTablero:
@@ -29,7 +37,7 @@ class LectorTablero:
 
     def __init__(self, dir_reportes: str | Path | None = None) -> None:
         self._dir = dir_reportes
-        self._cache: dict[Path, tuple[int, dict[str, int]]] = {}
+        self._cache: dict[Path, tuple[int, dict[str, int] | None]] = {}
 
     def _conocidas(self) -> list[str]:
         """Sucursales vistas en cualquier semana, para mostrar la grilla antes de descargar."""
@@ -37,12 +45,14 @@ class LectorTablero:
         semanas = [c.name for c in raiz.iterdir() if c.is_dir()] if raiz.is_dir() else []
         return sorted({s for semana in semanas for s in sucursales_descargadas(semana, raiz)})
 
-    def _conteos(self, ruta: Path) -> dict[str, int] | None:
-        """Clientes por caso, releyendo el archivo solo si cambió."""
+    def _conteos(self, ruta: Path, sucursal: str) -> dict[str, int] | None:
+        """Clientes por caso, releyendo el archivo solo si cambió. None si no es válido."""
         try:
             marca = ruta.stat().st_mtime_ns
             if self._cache.get(ruta, (None,))[0] != marca:
-                self._cache[ruta] = (marca, leer_reporte(ruta).conteos())
+                reporte = leer_reporte(ruta)
+                valido = reporte_corresponde(reporte, sucursal)
+                self._cache[ruta] = (marca, reporte.conteos() if valido else None)
             return self._cache[ruta][1]
         except (OSError, RuntimeError):
             return None
@@ -51,9 +61,12 @@ class LectorTablero:
         """Nunca falla por la red: en ese caso devuelve el motivo y los datos locales."""
         tablero = Tablero(semana, self._conocidas())
         for sucursal in tablero.sucursales:
-            conteos = self._conteos(ruta_reporte(sucursal, semana, self._dir))
+            conteos = self._conteos(ruta_reporte(sucursal, semana, self._dir), sucursal)
             if conteos is not None:
                 tablero.clientes[sucursal] = conteos
+        # En una PC nueva la grilla está vacía: ahí manda la cantidad esperada
+        total = max(len(tablero.sucursales), SUCURSALES_ESPERADAS)
+        tablero.faltantes = total - len(tablero.clientes)
         try:
             tablero.estados = Coordinador.desde_config(config).estados(semana, tablero.sucursales)
         except (ErrorCoordinacion, ValueError) as exc:
