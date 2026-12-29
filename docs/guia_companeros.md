@@ -25,7 +25,7 @@ Elegí **una** de estas opciones. En los dos casos, dejalo en el disco de la PC,
 
 1. Instalá [GitHub Desktop](https://desktop.github.com/download/).
 2. *File → Clone repository* y elegí el repositorio `aarrua/epe`.
-3. Arriba, en *Current branch*, elegí `feature/app_escritorio`. Cuando la app ya esté en `main`, usá `main`.
+3. Arriba, en *Current branch*, elegí `main`. Es la única rama que tenés que usar.
 
 **Copiando la carpeta:** pedí una copia limpia del programa y pegala, por ejemplo, en Documentos.
 
