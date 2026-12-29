@@ -10,6 +10,10 @@ from pathlib import Path
 
 from epe_tools.reportes import (
     COLUMNAS_REQUERIDAS,
+    DESCARGADA,
+    DESCARGANDO,
+    EN_ESPERA,
+    FALLIDA,
     ErrorReporte,
     ErrorReporteDefinitivo,
     NavegadorCerrado,
@@ -27,6 +31,7 @@ from epe_tools.reportes import (
     sanear_mensaje,
     semana_iso,
     sucursales_desde_opciones,
+    tiene_reporte_valido,
 )
 
 ENCABEZADO = ",".join(COLUMNAS_REQUERIDAS)
@@ -195,6 +200,26 @@ class TestLeerReporte(unittest.TestCase):
         self.assertFalse(self.ruta.exists())
 
 
+class TestReporteValido(unittest.TestCase):
+    def test_solo_cuenta_el_reporte_completo_de_esa_sucursal_y_semana(self) -> None:
+        sucursal, semana = "Sucursal Tecnica Demo", "2026-W52"
+        with tempfile.TemporaryDirectory() as base:
+            ruta = ruta_reporte(sucursal, semana, base)
+            self.assertFalse(tiene_reporte_valido(sucursal, semana, base))
+            ruta.parent.mkdir(parents=True)
+            casos = (
+                (f"{ENCABEZADO}\n{_fila('100001', 'Caso 1: demo')}", True),
+                (f"{ENCABEZADO}\n{_fila('100001', 'Caso 1: demo', 'Sucursal Tecnica Otra')}", False),
+                (ENCABEZADO.replace("ANALISIS,", ""), False),
+                ("", False),
+                (ENCABEZADO, True),  # sin clientes no es lo mismo que mal descargado
+            )
+            for contenido, esperado in casos:
+                ruta.write_text(contenido, encoding="utf-8-sig")
+                self.assertIs(tiene_reporte_valido(sucursal, semana, base), esperado, contenido[:20])
+            self.assertFalse(tiene_reporte_valido(sucursal, "2026-W53", base))
+
+
 class TestRecorrerSucursales(unittest.TestCase):
     def _recorrer(self, sucursales, descargar, **kwargs):
         esperas: list[float] = []
@@ -228,6 +253,46 @@ class TestRecorrerSucursales(unittest.TestCase):
         self.assertEqual(intentos, {"A": 2, "B": 3, "C": 1, "D": 1})
         self.assertEqual(eventos, [(1, 4), (2, 4), (3, 4), (4, 4)])
         self.assertAlmostEqual(espera, 3.0 + 3.0 + 6.0)
+
+    def test_reintento_final_una_sola_vez_y_estados(self) -> None:
+        intentos: list[str] = []
+        estados: dict[str, list[str]] = {}
+        eventos: list[tuple[int, int, bool, bool]] = []
+
+        def descargar(sucursal: str):
+            intentos.append(sucursal)
+            if sucursal == "C" or (sucursal == "A" and intentos.count("A") <= 3):
+                raise ErrorReporte("demora")
+            return Path(sucursal), ReporteCasos()
+
+        resultados, _ = self._recorrer(
+            ["A", "B", "C"], descargar, reintentar_al_final=True,
+            on_estado=lambda s, e: estados.setdefault(s, []).append(e),
+            on_progress=lambda e: eventos.append(
+                (e["indice"], e["total"], e["resultado"].ok, e.get("reintento", False))
+            ),
+        )
+        self.assertEqual("".join(intentos), "AAABCCCAC")
+        self.assertEqual([(r.sucursal, r.ok) for r in resultados], [("A", True), ("B", True), ("C", False)])
+        self.assertEqual(estados["A"], [EN_ESPERA, DESCARGANDO, FALLIDA, DESCARGANDO, DESCARGADA])
+        self.assertEqual(estados["B"], [EN_ESPERA, DESCARGANDO, DESCARGADA])
+        self.assertEqual(estados["C"][-1], FALLIDA)
+        self.assertEqual(eventos[-2:], [(1, 2, True, True), (2, 2, False, True)])
+
+    def test_cancelar_en_el_reintento_conserva_el_motivo(self) -> None:
+        cancelar = threading.Event()
+        intentos: list[str] = []
+
+        def descargar(sucursal: str):
+            intentos.append(sucursal)
+            if len(intentos) == 6:
+                cancelar.set()
+            raise ErrorReporte("demora")
+
+        resultados, _ = self._recorrer(
+            ["A", "B"], descargar, reintentar_al_final=True, cancel_event=cancelar
+        )
+        self.assertEqual((len(intentos), [r.error for r in resultados]), (6, ["demora", "demora"]))
 
     def test_cancelacion_informa_las_pendientes(self) -> None:
         cancelar = threading.Event()

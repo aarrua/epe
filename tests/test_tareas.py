@@ -100,6 +100,11 @@ class TestTableroEImportacion(unittest.TestCase):
         self.assertTrue(sin_red.error_coordinacion)
         self.assertEqual(sin_red.sucursales, [CENTRO, "Sucursal Tecnica Norte"])
         self.assertEqual(sin_red.clientes, {CENTRO: {"1": 2}})
+        self.assertEqual(sin_red.faltantes, 13)  # se esperan 14 aunque la PC conozca solo 2
+        # Un archivo de otra sucursal no cuenta como reporte de Norte
+        _csv(self.reportes / SEMANA / "Sucursal Tecnica Norte.csv", CENTRO)
+        self.assertEqual(lector.leer({}, SEMANA).faltantes, 13)
+        (self.reportes / SEMANA / "Sucursal Tecnica Norte.csv").unlink()
 
         red = self.base / "red"
         red.mkdir()

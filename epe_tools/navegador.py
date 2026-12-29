@@ -10,6 +10,7 @@ from typing import Any, Callable, Iterator
 from playwright.sync_api import BrowserContext, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 from epe_tools.config import obtener_ruta_perfil_chrome
+from epe_tools.instancia import InstanciaUnica
 
 SELECTOR_BUSCADOR = 'input[formcontrolname="fsClientId"]'
 SELECTOR_PASSWORD = 'input[type="password"]'
@@ -39,6 +40,10 @@ SELECTORES_CAPTCHA_O_2FA = (
     'input[name*="2fa" i]',
     'input[autocomplete="one-time-code"]',
 )
+
+
+class PerfilEnUso(RuntimeError):
+    """Otra tarea de esta PC está usando el perfil de Chrome de la herramienta."""
 
 
 def _primer_visible(pagina: Page, selectores: tuple[str, ...]) -> Any | None:
@@ -202,6 +207,20 @@ def configurar_entorno_certificados_sistema() -> str:
 
 
 @contextmanager
+def _perfil_reservado(perfil: Path) -> Iterator[None]:
+    """Evita que una revisión y una descarga abran a la vez el mismo perfil de Chrome."""
+    reserva = InstanciaUnica(perfil.with_name(f"{perfil.name}.lock"))
+    if not reserva.adquirir():
+        raise PerfilEnUso(
+            "Ya hay una revisión o una descarga usando Chrome en esta PC. Esperá a que termine."
+        )
+    try:
+        yield
+    finally:
+        reserva.liberar()
+
+
+@contextmanager
 def abrir_sesion_chrome(
     *,
     ruta_perfil: str | Path | None = None,
@@ -213,7 +232,7 @@ def abrir_sesion_chrome(
     perfil.mkdir(parents=True, exist_ok=True)
     configurar_entorno_certificados_sistema()
 
-    with sync_playwright() as p:
+    with _perfil_reservado(perfil), sync_playwright() as p:
         contexto = p.chromium.launch_persistent_context(
             user_data_dir=str(perfil),
             channel="chrome",

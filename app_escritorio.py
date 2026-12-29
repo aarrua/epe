@@ -35,6 +35,9 @@ from epe_tools.estado_cliente import formatear_tiempo
 from epe_tools.reportes import (
     CASO_TODOS,
     CASOS_CANONICOS,
+    DESCARGANDO,
+    EN_ESPERA,
+    FALLIDA,
     DescargaCancelada,
     NavegadorCerrado,
     ResultadoSucursal,
@@ -53,6 +56,7 @@ TITULO = "EPE - Revisión de casos"
 REFRESCO_MS = 15_000
 SONDEO_MS = 100
 COLORES = {LIBRE: "#ffffff", EN_CURSO: "#ffe2a6", REVISADO: "#d3ecd5", "vacia": "#f0f0f0"}
+MARCAS_DESCARGA = {EN_ESPERA: ("en espera", "#555555"), DESCARGANDO: ("⬇ descargando", "#1f5fa8"), FALLIDA: ("✗ falló", "#a32020")}
 ACCESOS = (("Abrir Normalizer", "normalizer"), ("Abrir CROMO", "cromo"), ("Abrir Reportes", "reportes"))
 
 
@@ -172,6 +176,8 @@ class App:
         self._temporizadores: dict[str, str] = {}
         self._celdas: dict[tuple[str, str], tk.Label] = {}
         self._filas: list[str] = []
+        self._marcas: dict[str, tk.Label] = {}
+        self._descargas: dict[str, str] = {}  # avance de cada sucursal en la última descarga
 
         raiz.title(TITULO)
         raiz.minsize(980, 640)
@@ -216,17 +222,19 @@ class App:
 
         reportes = ttk.LabelFrame(bloques, text="Reportes de la semana", padding=8)
         reportes.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        self.boton_faltantes = ttk.Button(reportes, command=self.descargar_faltantes)
+        self.boton_faltantes.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 6))
         self.var_descarga = tk.StringVar()
         self.combo_descarga = ttk.Combobox(reportes, textvariable=self.var_descarga, width=30)
-        self.combo_descarga.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self.combo_descarga.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.boton_descargar_una = ttk.Button(reportes, text="Descargar sucursal", command=self.descargar_una)
-        self.boton_descargar_una.grid(row=0, column=2, sticky="ew", padx=(6, 0))
+        self.boton_descargar_una.grid(row=1, column=2, sticky="ew", padx=(6, 0))
         self.boton_descargar_todas = ttk.Button(reportes, text="Descargar todas", command=self.descargar_todas)
-        self.boton_descargar_todas.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+        self.boton_descargar_todas.grid(row=2, column=0, sticky="ew", pady=(6, 0))
         self.boton_importar = ttk.Button(
             reportes, text="Importar CSV descargado a mano...", command=self.importar
         )
-        self.boton_importar.grid(row=1, column=1, columnspan=2, sticky="ew", padx=(6, 0), pady=(6, 0))
+        self.boton_importar.grid(row=2, column=1, columnspan=2, sticky="ew", padx=(6, 0), pady=(6, 0))
         reportes.columnconfigure((0, 1), weight=1)
 
         revision = ttk.LabelFrame(bloques, text="Revisión", padding=8)
@@ -299,6 +307,7 @@ class App:
         for hijo in self.marco_grilla.winfo_children():
             hijo.destroy()
         self._celdas.clear()
+        self._marcas.clear()
         self._filas = list(sucursales)
         comun = {"font": ("Segoe UI", 9), "padx": 6, "pady": 2}
         for columna, texto in enumerate(("Sucursal", *(f"Caso {c}" for c in CASOS_CANONICOS))):
@@ -309,12 +318,15 @@ class App:
         if not sucursales:
             tk.Label(
                 self.marco_grilla, background="#ffffff", pady=20,
-                text="Todavía no hay reportes en esta PC. Usá 'Descargar todas' o importá un CSV.",
+                text="Todavía no hay reportes en esta PC. Descargá los que faltan o importá un CSV.",
             ).grid(row=1, column=0, columnspan=9, sticky="nsew")
         for fila, sucursal in enumerate(sucursales, start=1):
-            tk.Label(self.marco_grilla, text=sucursal, background="#ffffff", anchor="w", **comun).grid(
-                row=fila, column=0, sticky="nsew", padx=(0, 1), pady=(0, 1)
-            )
+            nombre = tk.Frame(self.marco_grilla, background="#ffffff")
+            nombre.grid(row=fila, column=0, sticky="nsew", padx=(0, 1), pady=(0, 1))
+            tk.Label(nombre, text=sucursal, background="#ffffff", **comun).pack(side="left")
+            marca = tk.Label(nombre, background="#ffffff", width=14, anchor="e", **comun)
+            marca.pack(side="right")
+            self._marcas[sucursal] = marca
             for columna, caso in enumerate(CASOS_CANONICOS, start=1):
                 celda = tk.Label(self.marco_grilla, width=11, cursor="hand2", **comun)
                 celda.grid(row=fila, column=columna, sticky="nsew", padx=(0, 1), pady=(0, 1))
@@ -338,6 +350,17 @@ class App:
         for servicio, boton in self.botones_acceso.items():
             boton.configure(state="normal" if self._url(servicio) else "disabled")
         libre = "disabled" if ocupado else "normal"
+        faltan = self.tablero.faltantes
+        if faltan is None:
+            texto = "Buscando los reportes de esta semana..."
+        elif faltan:
+            texto = (
+                "Falta 1 reporte de esta semana: descargarlo" if faltan == 1
+                else f"Faltan {faltan} reportes de esta semana: descargarlos"
+            )
+        else:
+            texto = "Los reportes de esta semana están completos"
+        self.boton_faltantes.configure(text=texto, state=libre if faltan else "disabled")
         for boton in (
             self.boton_descargar_todas, self.boton_descargar_una, self.boton_importar,
             self.boton_configurar,
@@ -349,12 +372,7 @@ class App:
 
     def _mostrar_tablero(self, tablero: Tablero) -> None:
         self.tablero = tablero
-        self._armar_grilla(tablero.sucursales)
-        for (sucursal, caso), celda in self._celdas.items():
-            conteos = tablero.clientes.get(sucursal)
-            clientes = None if conteos is None else conteos.get(caso, 0)
-            texto, color = texto_celda(tablero.estados.get((sucursal, caso)), clientes)
-            celda.configure(text=texto, background=color)
+        self._pintar_grilla()
         self.combo_descarga.configure(values=tablero.sucursales)
         descargadas = [s for s in tablero.sucursales if s in tablero.clientes]
         self.combo_sucursal.configure(values=descargadas)
@@ -363,9 +381,22 @@ class App:
         self.var_coordinacion.set(
             tablero.error_coordinacion
             or f"Estado compartido actualizado {time.strftime('%H:%M:%S')}  ·  "
-            f"{len(descargadas)} de {len(tablero.sucursales)} sucursales con reporte de esta semana"
+            f"{len(descargadas)} de {len(descargadas) + (tablero.faltantes or 0)} sucursales con reporte de esta semana"
         )
         self._actualizar_controles()
+
+    def _pintar_grilla(self) -> None:
+        """Muestra conteos, estado compartido y avance de la descarga."""
+        # En una PC nueva las sucursales aparecen apenas el portal las informa
+        self._armar_grilla(sorted({*self.tablero.sucursales, *self._descargas}))
+        for (sucursal, caso), celda in self._celdas.items():
+            conteos = self.tablero.clientes.get(sucursal)
+            clientes = None if conteos is None else conteos.get(caso, 0)
+            texto, color = texto_celda(self.tablero.estados.get((sucursal, caso)), clientes)
+            celda.configure(text=texto, background=color)
+        for sucursal, marca in self._marcas.items():
+            texto, color = MARCAS_DESCARGA.get(self._descargas.get(sucursal, ""), ("", "#555555"))
+            marca.configure(text=texto, foreground=color)
 
     def _mostrar_conteos(self, titulo: str, conteos: dict[str, int]) -> None:
         self.var_resumen.set(titulo)
@@ -447,9 +478,16 @@ class App:
         if evento.get("refrescar"):
             self.refrescar()
             return
+        if "descarga" in evento:
+            sucursal, estado = evento["descarga"]
+            self._descargas[sucursal] = estado
+            if estado == DESCARGANDO:
+                self.var_progreso.set(f"Descargando {sucursal}...")
+            self._pintar_grilla()
+            return
         if "resultado" in evento:
             hechos, total = evento["indice"], evento["total"]
-            texto = f"Reportes: {hechos}/{total}"
+            texto = f"{'Último intento' if evento.get('reintento') else 'Reportes'}: {hechos}/{total}"
             self.refrescar()
         else:
             hechos, total = evento["hechos"], evento["total"]
@@ -481,6 +519,9 @@ class App:
         self.barra.stop()
         self.barra.configure(mode="determinate", value=0)
         al_terminar, self._al_terminar = self._al_terminar, None
+        # Solo queda a la vista lo que falló; lo pendiente de una descarga cancelada se borra
+        self._descargas = {s: e for s, e in self._descargas.items() if e == FALLIDA}
+        self._pintar_grilla()
         self._actualizar_controles()
         self.refrescar()
         if isinstance(fin.error, (TareaCancelada, DescargaCancelada, NavegadorCerrado)):
@@ -518,6 +559,10 @@ class App:
         self._actualizar_controles()
         return True
 
+    def descargar_faltantes(self) -> None:
+        """Descarga solo las sucursales sin reporte válido de esta semana."""
+        self._descargar(None, solo_faltantes=True)
+
     def descargar_todas(self) -> None:
         self._descargar(None)
 
@@ -528,10 +573,11 @@ class App:
             return
         self._descargar([sucursal])
 
-    def _descargar(self, sucursales: list[str] | None) -> None:
-        if not self._con_url_de_reportes():
+    def _descargar(self, sucursales: list[str] | None, *, solo_faltantes: bool = False) -> None:
+        if self.trabajador.ocupado or not self._con_url_de_reportes():
             return
         config = self.config
+        self._descargas = {}
 
         def tarea(ctx: ContextoTarea) -> list[ResultadoSucursal]:
             def progreso(evento: dict[str, Any]) -> None:
@@ -544,17 +590,25 @@ class App:
                         ctx.avisar(f"{res.sucursal}: aviso, {aviso}")
                 ctx.progreso(evento)
 
-            return self.descargar_fn(
+            resultados = self.descargar_fn(
                 config, sucursales,
-                on_progress=progreso, cancel_event=ctx.cancelar,
-                input_fn=ctx.pedir_login, notificar_fn=ctx.avisar,
+                solo_faltantes=solo_faltantes, reintentar_al_final=True,
+                on_progress=progreso, on_estado=lambda s, e: ctx.progreso({"descarga": (s, e)}),
+                cancel_event=ctx.cancelar, input_fn=ctx.pedir_login, notificar_fn=ctx.avisar,
             )
+            if ctx.cancelar.is_set():
+                raise DescargaCancelada("Descarga cancelada por el usuario.")
+            return resultados
 
         self._iniciar("Abriendo el portal de reportes...", tarea, self._fin_descarga)
 
     def _fin_descarga(self, resultados: list[ResultadoSucursal]) -> None:
         fallidas = [r for r in resultados if not r.ok]
-        texto = f"Descargadas {len(resultados) - len(fallidas)} de {len(resultados)} sucursales."
+        texto = (
+            f"Descargadas {len(resultados) - len(fallidas)} de {len(resultados)} sucursales."
+            if resultados
+            else "No faltaba ningún reporte de esta semana."
+        )
         self.var_progreso.set(texto)
         self.registrar(texto)
         if fallidas:

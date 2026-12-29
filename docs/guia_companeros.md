@@ -53,7 +53,7 @@ Debajo del alias tiene que decir *Estado compartido actualizado*. Si dice otra c
 
 ## 5. Primer uso
 
-1. **Traé los reportes.** *Descargar todas* baja las 14 sucursales, o elegí una y usá *Descargar sucursal*. Se abre Chrome solo: no lo cierres. Si aparece un aviso para iniciar sesión, hacelo en Chrome y después apretá *Aceptar* en la app.
+1. **Traé los reportes.** Apretá *Faltan N reportes de esta semana: descargarlos*. Baja solo los que no tenés, y la grilla muestra el avance de cada sucursal. Se abre Chrome solo: no lo cierres. Si aparece un aviso para iniciar sesión, hacelo en Chrome y después apretá *Aceptar* en la app.
 2. **Mirá la grilla.** Cada celda es una sucursal y un caso:
 
    | Se ve | Significa |
@@ -91,7 +91,8 @@ El archivo `resultados_comparativa.csv` de cada caso se abre con Excel.
 | La carpeta compartida no está accesible | Abrila con el Explorador para ver si hay red. Si cambió, usá *Configurar → Carpeta compartida* |
 | El botón *Revisar* está gris | Falta el reporte de esta semana o la carpeta compartida no responde |
 | Un caso está ocupado por una PC que se apagó | Se libera solo a los 3 minutos |
-| Falla la descarga de una sucursal | Probá de nuevo solo con esa. Si sigue, bajá el CSV a mano con **todas** las columnas y usá *Importar CSV* |
+| Una sucursal dice *✗ falló* | La app ya la reintentó. Apretá de nuevo el botón de los reportes que faltan. Si sigue, bajá el CSV a mano con **todas** las columnas y usá *Importar CSV* |
+| Dice que hay una revisión o una descarga usando Chrome | Esperá a que termine la otra tarea de esta PC y probá de nuevo |
 | Un botón *Abrir...* está gris | Falta esa dirección en *Configurar → Accesos y claves* |
 
 Si no se resuelve, pasá el texto del registro que está abajo a la derecha. No muestra datos de clientes ni claves.

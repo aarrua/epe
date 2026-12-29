@@ -25,6 +25,11 @@ from epe_tools.navegador import SELECTOR_PASSWORD, abrir_sesion_chrome, preparar
 REPORTES_DIRNAME = "reportes"
 CASOS_CANONICOS = ("1", "2", "2.5", "3", "4", "5", "6", "7")
 CASO_TODOS = "Todos"
+# Avance de cada sucursal durante la descarga
+EN_ESPERA = "en espera"
+DESCARGANDO = "descargando"
+DESCARGADA = "descargada"
+FALLIDA = "falló"
 SUCURSALES_ESPERADAS = 14
 COLUMNAS_REQUERIDAS = (
     "FSCLIENTID",
@@ -180,13 +185,11 @@ class ReporteCasos:
         desconocidos = [c for c in self.conteos() if c not in CASOS_CANONICOS]
         if desconocidos:
             avisos.append(f"casos no catalogados: {', '.join(desconocidos)}")
-        if sucursal is not None and self.filas:
-            esperada = nombre_corto_sucursal(sucursal)
-            if [nombre_corto_sucursal(s) for s in self.sucursales] != [esperada]:
-                avisos.append(
-                    f"la columna SUCURSAL no coincide con '{sucursal}' "
-                    f"(trae: {', '.join(self.sucursales[:5]) or 'vacío'})"
-                )
+        if sucursal is not None and not reporte_corresponde(self, sucursal):
+            avisos.append(
+                f"la columna SUCURSAL no coincide con '{sucursal}' "
+                f"(trae: {', '.join(self.sucursales[:5]) or 'vacío'})"
+            )
         return avisos
 
 
@@ -256,6 +259,21 @@ def leer_reporte(ruta: str | Path) -> ReporteCasos:
     return reporte
 
 
+def reporte_corresponde(reporte: ReporteCasos, sucursal: str) -> bool:
+    """True si el contenido es de esa sucursal. Uno sin filas no lo contradice."""
+    if not reporte.filas:
+        return True
+    return [nombre_corto_sucursal(s) for s in reporte.sucursales] == [nombre_corto_sucursal(sucursal)]
+
+
+def tiene_reporte_valido(sucursal: str, semana: str, base: str | Path | None = None) -> bool:
+    """True si hay un reporte de esa semana, con todas las columnas y de la sucursal correcta."""
+    try:
+        return reporte_corresponde(leer_reporte(ruta_reporte(sucursal, semana, base)), sucursal)
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def publicar_reporte(temporal: Path, destino: Path) -> ReporteCasos:
     """Valida el temporal y recién entonces reemplaza el destino de forma atómica."""
     try:
@@ -292,6 +310,8 @@ class OpcionesReportes:
     ignorar_ssl: bool = False
     timeout_paso_s: float = 45.0
     timeout_reporte_s: float = 300.0
+    timeout_menu_s: float = 15.0  # tras el clic en Casos Calles; lo normal es menos de 1 s
+    timeout_previo_s: float = 5.0
     backoff_delays: tuple[float, ...] = (2.0, 5.0)
     jitter_max: float = 1.0
     ruta_perfil: str | Path | None = None
@@ -333,18 +353,27 @@ def recorrer_sucursales(
     *,
     opciones: OpcionesReportes | None = None,
     on_progress: Callable[[dict[str, Any]], None] | None = None,
+    on_estado: Callable[[str, str], None] | None = None,
+    reintentar_al_final: bool = False,
     cancel_event: Any | None = None,
     notificar_fn: Callable[[str], None] = print,
     sleep_fn: Callable[[float], None] = time.sleep,
     random_fn: Callable[[float, float], float] = random.uniform,
 ) -> list[ResultadoSucursal]:
-    """Descarga cada sucursal con backoff y jitter; si una falla sigue con las demás."""
+    """Descarga cada sucursal con backoff y jitter; si una falla sigue con las demás.
+
+    Con `reintentar_al_final`, las que fallaron se prueban una vez más después de las otras.
+    """
     opts = opciones or OpcionesReportes()
     total = len(sucursales)
     resultados: list[ResultadoSucursal] = []
 
-    def intentar(sucursal: str) -> ResultadoSucursal:
-        for intento in range(len(opts.backoff_delays) + 1):
+    def marcar(sucursal: str, estado: str) -> None:
+        if on_estado is not None:
+            on_estado(sucursal, estado)
+
+    def intentar(sucursal: str, esperas: Sequence[float]) -> ResultadoSucursal:
+        for intento in range(len(esperas) + 1):
             _verificar_cancelacion(cancel_event)
             try:
                 ruta, reporte = descargar_una(sucursal)
@@ -355,27 +384,49 @@ def recorrer_sucursales(
                 return ResultadoSucursal(sucursal, error=sanear_mensaje(exc))
             except Exception as exc:
                 motivo = sanear_mensaje(exc)
-                if intento >= len(opts.backoff_delays):
+                if intento >= len(esperas):
                     return ResultadoSucursal(sucursal, error=motivo)
-                espera = opts.backoff_delays[intento] + random_fn(0.0, opts.jitter_max)
+                espera = esperas[intento] + random_fn(0.0, opts.jitter_max)
                 notificar_fn(
-                    f"{sucursal}: {motivo} Reintento {intento + 1}/{len(opts.backoff_delays)} "
+                    f"{sucursal}: {motivo} Reintento {intento + 1}/{len(esperas)} "
                     f"en {espera:.1f}s..."
                 )
                 _esperar(espera, cancel_event, sleep_fn)
         raise AssertionError("inalcanzable")
 
+    for sucursal in sucursales:
+        marcar(sucursal, EN_ESPERA)
     for indice, sucursal in enumerate(sucursales, start=1):
+        marcar(sucursal, DESCARGANDO)
         try:
-            resultado = intentar(sucursal)
+            resultado = intentar(sucursal, opts.backoff_delays)
         except (DescargaCancelada, NavegadorCerrado) as exc:
             # Las que faltan también se informan: ninguna queda sin reportar.
             resultados.extend(ResultadoSucursal(s, error=str(exc)) for s in sucursales[indice - 1 :])
             notificar_fn(str(exc))
-            break
+            return resultados
         resultados.append(resultado)
+        marcar(sucursal, DESCARGADA if resultado.ok else FALLIDA)
         if on_progress is not None:
             on_progress({"indice": indice, "total": total, "resultado": resultado})
+
+    fallidas = [i for i, r in enumerate(resultados) if not r.ok] if reintentar_al_final else []
+    for indice, posicion in enumerate(fallidas, start=1):
+        sucursal = resultados[posicion].sucursal
+        if indice == 1:
+            notificar_fn(f"Último intento para las que fallaron ({len(fallidas)})...")
+        marcar(sucursal, DESCARGANDO)
+        try:
+            resultados[posicion] = resultado = intentar(sucursal, ())
+        except (DescargaCancelada, NavegadorCerrado) as exc:
+            marcar(sucursal, FALLIDA)
+            notificar_fn(str(exc))
+            break  # las que faltaban conservan el motivo de su primera falla
+        marcar(sucursal, DESCARGADA if resultado.ok else FALLIDA)
+        if on_progress is not None:
+            on_progress(
+                {"indice": indice, "total": len(fallidas), "resultado": resultado, "reintento": True}
+            )
     return resultados
 
 
@@ -392,9 +443,14 @@ SEL_EXPORTAR = 'input[name="export"]'
 SEL_AGREGAR_TODAS = 'input[name="Addall"]'
 SEL_PROGRESO = "#progressBar"
 SEL_ERROR_VISOR = "#exceptionDialog"
+SEL_DIALOGO_PARAMETROS = "#parameterDialog"
+SEL_BOTON_MENU = 'button[aria-label="Menu" i]'
 
 TEXTO_MENU = "Modelo"
 TEXTO_REPORTE = "Casos Calles"
+# El portal recuerda el último reporte abierto (también entre sesiones) e ignora el clic si es
+# el mismo. Abrir antes otra opción del menú hace que "Casos Calles" vuelva a cargar.
+TEXTO_REPORTE_PREVIO = "Comparación de GIS vs BDT"
 TEXTO_EJECUTAR = "Run report"
 
 JS_TEXTOS_OPCIONES = "s => Array.from(s.options).map(o => o.text)"
@@ -493,9 +549,13 @@ class VisorReportes:
                 return frame, encontrado
         return None
 
+    @staticmethod
+    def _patron(texto: str) -> re.Pattern[str]:
+        return re.compile(rf"^\s*{re.escape(texto)}\s*$", re.IGNORECASE)
+
     def _visible_por_texto(self, texto: str) -> Any | None:
         """Busca un elemento visible por texto exacto, title, alt o value."""
-        patron = re.compile(rf"^\s*{re.escape(texto)}\s*$", re.IGNORECASE)
+        patron = self._patron(texto)
         atributos = ", ".join(f'[{a}="{texto}" i]' for a in ("title", "alt", "value", "aria-label"))
         for frame in self._frames():
             try:
@@ -512,7 +572,8 @@ class VisorReportes:
     def _portal_listo(self, _pagina: Any = None) -> bool:
         if self._visible(SELECTOR_PASSWORD) is not None:
             return False
-        return any(self._visible_por_texto(t) is not None for t in (TEXTO_REPORTE, TEXTO_MENU))
+        # El menú lateral se oculta solo al cargar: alcanza con que exista. Sin sesión está vacío.
+        return self.pagina.get_by_text(self._patron(TEXTO_MENU)).count() > 0
 
     def _abrir_portal(self) -> None:
         """Carga el portal desde cero y pide login manual solo si hace falta."""
@@ -545,24 +606,102 @@ class VisorReportes:
             notificar_fn=self.notificar_fn,
         )
 
+    def _en_menu(self, texto: str) -> Any | None:
+        """Opción del menú realmente a la vista: con el menú oculto queda corrida a la izquierda."""
+        locator = self.pagina.get_by_text(self._patron(texto))
+        for indice in range(locator.count()):
+            candidato = locator.nth(indice)
+            caja = candidato.bounding_box() if candidato.is_visible() else None
+            if caja is not None and caja["x"] >= 0:
+                return candidato
+        return None
+
+    def _clic_menu(self, texto: str) -> None:
+        """Hace clic en una opción de Modelo, abriendo antes el menú lateral y Modelo si hace falta."""
+        # Pausa entre clics que abren y cierran, para no deshacer el anterior a mitad de la animación
+        proximo = time.monotonic() + 0.5
+        caja_previa: Any = None
+
+        def paso() -> bool:
+            nonlocal proximo, caja_previa
+            opcion = self._en_menu(texto)
+            objetivo = opcion or self._en_menu(TEXTO_MENU)
+            if objetivo is not None:
+                caja = objetivo.bounding_box()
+                quieto, caja_previa = caja == caja_previa, caja
+                if not quieto:
+                    return False
+            if opcion is None and time.monotonic() < proximo:
+                return False
+            proximo = time.monotonic() + 1.5
+            (objetivo or self.pagina.locator(SEL_BOTON_MENU).first).click(timeout=3000)
+            return opcion is not None
+
+        self._hasta(paso, self.opciones.timeout_paso_s, f"menú {TEXTO_MENU} > {texto}")
+
+    def _abrir_reporte_previo(self) -> None:
+        """Abre la opción previa y cancela el diálogo de parámetros si muestra uno."""
+        self._clic_menu(TEXTO_REPORTE_PREVIO)
+
+        def cargado() -> bool:
+            # Un iframe recién creado es about:blank "completo": todavía no es el reporte
+            frames = [f for f in self.pagina.main_frame.child_frames if f.url not in ("", "about:blank")]
+            return any(f.evaluate("() => document.readyState") == "complete" for f in frames)
+
+        try:
+            self._hasta(cargado, self.opciones.timeout_previo_s, TEXTO_REPORTE_PREVIO)
+        except ErrorReporte:
+            return  # si era el último reporte abierto no carga nada, y alcanza igual
+        self.dormir(0.5)  # si va a mostrar su diálogo, lo hace apenas termina de cargar
+        dialogo = self._visible(SEL_DIALOGO_PARAMETROS)
+        if dialogo is not None and self._visible(SEL_SUCURSAL) is None:
+            cancelar = dialogo[1].get_by_role(
+                "button", name=re.compile(r"^\s*(cancel|cancelar)\s*$", re.IGNORECASE)
+            )
+            boton = self._primero_visible(cancelar)
+            if boton is not None:
+                boton.click(timeout=3000)
+
+    def _frame_casos(self) -> Any | None:
+        """Frame del visor de "Casos Calles", se vea o no su diálogo de parámetros."""
+        for frame in self._frames():
+            try:
+                if frame.locator(SEL_SUCURSAL).count() and frame.evaluate(
+                    "() => document.readyState === 'complete'"
+                ):
+                    return frame
+            except Exception:
+                continue
+        return None
+
+    def _cargar_casos_calles(self) -> Any:
+        """Modelo -> opción previa -> Casos Calles. Repite la secuencia una vez si no carga."""
+        for intento in (1, 2):
+            self._abrir_reporte_previo()
+            self._clic_menu(TEXTO_REPORTE)
+            try:
+                return self._hasta(self._frame_casos, self.opciones.timeout_menu_s, TEXTO_REPORTE)
+            except ErrorReporte:
+                if intento == 1:
+                    self.notificar_fn(f"'{TEXTO_REPORTE}' no cargó; se repite la secuencia del menú.")
+        raise ErrorReporte(
+            f"El portal no cargó '{TEXTO_REPORTE}' después de dos intentos "
+            f"({TEXTO_MENU} > {TEXTO_REPORTE_PREVIO} > {TEXTO_REPORTE})."
+        )
+
     def _abrir_parametros(self) -> Any:
-        """Modelo -> Casos Calles -> Run report. Devuelve el frame con el diálogo 'Parámetro'."""
+        """Llega al diálogo 'Parámetro' de Casos Calles y devuelve su frame."""
         espera = self.opciones.timeout_paso_s
         self._abrir_portal()
-        if self._visible_por_texto(TEXTO_REPORTE) is None:
-            self._hasta(lambda: self._visible_por_texto(TEXTO_MENU), espera, f"menú {TEXTO_MENU}").click()
-        self._hasta(
-            lambda: self._visible_por_texto(TEXTO_REPORTE), espera, f"reporte {TEXTO_REPORTE}"
-        ).click()
-        # Algunas instalaciones abren los parámetros sin pasar por "Run report"
-        self._hasta(
-            lambda: self._visible_por_texto(TEXTO_EJECUTAR) or self._visible(SEL_SUCURSAL),
-            espera,
-            TEXTO_EJECUTAR,
-        )
-        if self._visible(SEL_SUCURSAL) is None:
-            self._visible_por_texto(TEXTO_EJECUTAR).click()
-        frame, _ = self._hasta(lambda: self._visible(SEL_SUCURSAL), espera, "diálogo Parámetro")
+        frame = self._cargar_casos_calles()
+        try:
+            # El visor suele abrir los parámetros solo, apenas carga
+            self._hasta(lambda: self._visible(SEL_SUCURSAL), 3.0, "diálogo Parámetro")
+        except ErrorReporte:
+            # Se busca en este frame: los demás reportes tienen su propio "Run report"
+            ejecutar = frame.locator(f'[title="{TEXTO_EJECUTAR}" i], [alt="{TEXTO_EJECUTAR}" i]')
+            self._hasta(lambda: self._primero_visible(ejecutar), espera, TEXTO_EJECUTAR).click()
+            self._hasta(lambda: self._visible(SEL_SUCURSAL), espera, "diálogo Parámetro")
         self._hasta(
             lambda: sucursales_desde_opciones(self._opciones(frame, SEL_SUCURSAL)),
             espera,
@@ -771,12 +910,18 @@ def descargar_reportes(
     opciones: OpcionesReportes | None = None,
     *,
     semana: str | None = None,
+    solo_faltantes: bool = False,
+    reintentar_al_final: bool = False,
     on_progress: Callable[[dict[str, Any]], None] | None = None,
+    on_estado: Callable[[str, str], None] | None = None,
     cancel_event: Any | None = None,
     input_fn: Callable[[str], str] = input,
     notificar_fn: Callable[[str], None] = print,
 ) -> list[ResultadoSucursal]:
-    """Descarga las sucursales indicadas (o todas las del portal) en una sola sesión de Chrome."""
+    """Descarga las sucursales indicadas (o todas las del portal) en una sola sesión de Chrome.
+
+    `solo_faltantes` saltea las que ya tienen un reporte válido de esa semana en esta PC.
+    """
     opts = opciones or OpcionesReportes()
     config_reportes = config.get("reportes", {})
     if not str(config_reportes.get("url", "")).strip():
@@ -810,11 +955,18 @@ def descargar_reportes(
         else:
             elegidas = list(dict.fromkeys(resolver_sucursal(s, disponibles) for s in sucursales))
 
+        if solo_faltantes:
+            elegidas = [
+                s for s in elegidas if not tiene_reporte_valido(s, semana_destino, opts.dir_reportes)
+            ]
+
         return recorrer_sucursales(
             elegidas,
             lambda sucursal: visor.descargar(sucursal, semana_destino),
             opciones=opts,
             on_progress=on_progress,
+            on_estado=on_estado,
+            reintentar_al_final=reintentar_al_final,
             cancel_event=cancel_event,
             notificar_fn=notificar_fn,
             # Con Playwright sync hay que esperar por la página para que siga atendiendo eventos
