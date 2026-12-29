@@ -20,10 +20,11 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
 
 ## Estado actual
 
-- `main`: incluye `feature/estado_cliente`, `feature/chequeo_distrito` y `fix/reauth-normalizer-401`.
+- `main`: incluye `feature/estado_cliente`, `feature/chequeo_distrito`, `fix/reauth-normalizer-401` y `feature/app_escritorio` (PR #4 y #5): app tkinter, descarga BIRT, coordinación entre PCs, motor de revisión, instalador, lanzador y guía.
+- Rama `feature/reportes_catalogo` (subida, pendiente de PR a `main`): arreglo del menú del portal, descarga de los reportes que faltan y catálogo de áreas y distritos. Todo validado en vivo.
 - Rama `feature/sync_sheets` (sin mergear): sincronización con Google Sheets y `ADR 0010`.
-- Rama `feature/app_escritorio` (creada desde `main`): app tkinter, descarga BIRT, coordinación entre PCs, motor de revisión, instalador, lanzador y guía. Validados en vivo: la descarga de las 14 sucursales, el motor por consola (un caso completo, repetir y retomar), el corte con Ctrl+C y la carpeta de red desde una PC. Pendiente validar en vivo: la coordinación con dos PCs a la vez.
-- Rama `feature/reportes_catalogo` (creada desde `feature/app_escritorio`; mergear después de esa): arreglo del menú del portal, descarga de los reportes que faltan y catálogo de áreas y distritos. Todo validado en vivo.
+- **Validado en vivo:** la descarga de las 14 sucursales, el motor por consola (un caso completo, repetir y retomar), el corte con Ctrl+C y la coordinación con dos PCs por consola (bloqueo, corte brusco y vencimiento del turno).
+- **Pendiente validar en vivo:** la app con datos reales entre dos PCs.
 - **Próximas ramas:** historial semanal en SQLite con borrado lógico y comparación entre semanas, dashboard, tipificación, `feature/calculo_altura`, `feature/normalizar` y versión web.
 
 ## Comandos
