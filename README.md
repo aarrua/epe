@@ -213,7 +213,9 @@ Flags principales de `verificar_mapa.py`:
 | `--solo-sitegis` | Ejecuta únicamente SiteGIS sin cruzar con Normalizer | Desactivado |
 | `--modo-normalizer` | `api` o `dom` para la etapa Normalizer | `api` |
 | `--lote` | Tamaño de lote para Normalizer (`api`) | `50` |
-| `--pausa` | Pausa en segundos entre consultas SiteGIS (y lotes Normalizer) | `0.1` |
+| `--pausa` | Pausa en segundos entre lotes de Normalizer y entre consultas SiteGIS del método `individual` | `0.1` |
+| `--metodo-sitegis` | `individual` o `lote` (`/client` de a 50, sin pausa; ver ADR 0014). Si se omite: `sitegis.metodo` | `individual` |
+| `--simultaneas` | Consultas simultáneas del método `lote`, de 1 a 4. Si se omite: `sitegis.simultaneas` | `1` |
 | `--max-errores` | Freno automático tras N errores seguidos | `5` |
 | `--limite` | Máximo de clientes pendientes por etapa | `0` (todos) |
 | `--ids` | Lista de IDs separados por coma (sobrescribe salidas) | Omitida |

@@ -24,8 +24,10 @@ from epe_tools.fuentes import (
     FuenteArchivoLocal,
     construir_columnas_salida,
 )
+from epe_tools.navegador import NavegadorCerrado
 from epe_tools.sitegis import (
     COLUMNAS_MAPA,
+    METODOS,
     OpcionesSiteGis,
     es_fila_sitegis_reintentable,
     procesar_sitegis,
@@ -99,6 +101,19 @@ def construir_parser() -> argparse.ArgumentParser:
         type=float,
         default=0.1,
         help="Pausa en segundos entre consultas de SiteGIS (y lotes de Normalizer). Default: 0.1",
+    )
+    parser.add_argument(
+        "--metodo-sitegis",
+        choices=METODOS,
+        default=None,
+        help="'individual' (método anterior, por defecto) o 'lote'. Si se omite: sitegis.metodo.",
+    )
+    parser.add_argument(
+        "--simultaneas",
+        type=int,
+        choices=(1, 2, 3, 4),
+        default=None,
+        help="Consultas simultáneas a SiteGIS con el método 'lote'. Si se omite: sitegis.simultaneas o 1.",
     )
     parser.add_argument(
         "--max-errores",
@@ -327,6 +342,8 @@ def main(argv: list[str] | None = None) -> int:
                         max_errores=args.max_errores,
                         login_manual=args.login_manual,
                         ignorar_ssl=args.ignorar_ssl,
+                        metodo=args.metodo_sitegis,
+                        simultaneas=args.simultaneas,
                     ),
                     on_progress=_imprimir_progreso_sitegis,
                     on_result=destino_sg.escribir_fila,
@@ -375,6 +392,9 @@ def main(argv: list[str] | None = None) -> int:
                 f"Salida: '{args.salida_mapa}'."
             )
 
+    except NavegadorCerrado as exc:
+        print(f"\n{exc}")
+        return 1
     except KeyboardInterrupt:
         print("\nEjecución interrumpida por el usuario. El avance hasta acá quedó guardado.")
         return 130

@@ -7,10 +7,12 @@ import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Iterator, Sequence
 
 from epe_tools.estado_cliente import ResumenProcesamiento, formatear_tiempo
-from epe_tools.navegador import abrir_sesion_chrome, preparar_sesion_pagina
+from epe_tools.navegador import NavegadorCerrado, abrir_sesion_chrome, preparar_sesion_pagina
+from epe_tools.normalizer_api import dividir_en_lotes
+from epe_tools.reportes import sanear_mensaje
 
 COLUMNAS_MAPA: tuple[str, ...] = (
     "id",
@@ -32,6 +34,21 @@ COLUMNAS_MAPA: tuple[str, ...] = (
 DEFAULT_BACKOFF_DELAYS: tuple[float, ...] = (1.5, 3.0, 6.0)
 RE_HTML = re.compile(r"^\s*(?:<!doctype|<html\b)", re.IGNORECASE)
 
+METODO_INDIVIDUAL = "individual"
+METODO_LOTE = "lote"
+METODOS = (METODO_INDIVIDUAL, METODO_LOTE)
+METODO_POR_DEFECTO = METODO_INDIVIDUAL  # hasta validar "lote" contra datos reales (ADR 0014)
+TAMANO_LOTE_CLIENT = 50
+LIMITE_REGISTROS_LOTE = 500
+MIN_SIMULTANEAS = 1
+MAX_SIMULTANEAS = 4
+TIMEOUT_MAPA_MS = 30000
+MENSAJE_CHROME_CERRADO = (
+    "Se cerró Chrome durante SiteGIS (TargetClosedError). Lo ya consultado quedó guardado."
+)
+# /client devuelve teléfonos, correo y otros datos personales: solo estos campos salen del navegador
+CAMPOS_CLIENT = ("id", "vinculacion", "area1_id", "area2_id", "area3_id", "area3", "suministroId")
+
 
 class SesionSiteGisVencidaError(RuntimeError):
     """La sesión de SiteGIS caducó (401/403, redirect o HTML inesperado en lugar de JSON/JS)."""
@@ -52,6 +69,102 @@ class OpcionesSiteGis:
     login_manual: bool = False
     ignorar_ssl: bool = False
     ruta_perfil: Path | None = None
+    metodo: str | None = None  # None: sitegis.metodo de la configuración local
+    simultaneas: int | None = None  # None: sitegis.simultaneas; solo aplica al método "lote"
+
+
+def recortar_registro(registro: Any) -> Any:
+    """Deja solo los campos que alimentan las 14 columnas; descarta los datos personales."""
+    if not isinstance(registro, dict):
+        return None
+    return {campo: registro[campo] for campo in CAMPOS_CLIENT if campo in registro}
+
+
+def recortar_payload(payload: Any) -> Any:
+    """Recorta los registros que traiga una respuesta del navegador."""
+    if isinstance(payload, dict) and isinstance(payload.get("records"), list):
+        return {"records": [recortar_registro(r) for r in payload["records"]]}
+    return payload
+
+
+def agrupar_registros_lote(
+    lote: Sequence[str], respuesta: Any, limite: int = LIMITE_REGISTROS_LOTE
+) -> dict[str, list[dict[str, Any]]]:
+    """Reparte por ID la respuesta de /client por lote.
+
+    Ante cualquier duda (cortada, sin total, estado distinto de éxito o registros de otros
+    clientes) devuelve {} o deja el ID afuera, para que se consulte individualmente.
+    """
+    if not isinstance(respuesta, dict) or respuesta.get("status") not in (None, "success"):
+        return {}
+    registros, total = respuesta.get("records"), respuesta.get("total")
+    if not isinstance(registros, list) or not isinstance(total, int):
+        return {}
+    if total != len(registros) or len(registros) >= limite:
+        return {}
+    pedidos = set(lote)
+    por_id: dict[str, list[dict[str, Any]]] = {}
+    for registro in registros:
+        if not isinstance(registro, dict):
+            return {}
+        cid = str(registro.get("id", "")).strip()
+        if cid not in pedidos:
+            return {}
+        por_id.setdefault(cid, []).append(recortar_registro(registro))
+    return por_id
+
+
+def resolver_metodo(
+    pedido: str | None, config_sitegis: dict[str, Any], notificar_fn: Callable[[str], None]
+) -> str:
+    """Método pedido, o el de la configuración local. No muestra el valor configurado."""
+    valor = str(pedido or config_sitegis.get("metodo") or "").strip().lower()
+    if not valor:
+        return METODO_POR_DEFECTO
+    if valor in METODOS:
+        return valor
+    notificar_fn(f"sitegis.metodo no reconocido; se usa '{METODO_POR_DEFECTO}'.")
+    return METODO_POR_DEFECTO
+
+
+def resolver_simultaneas(
+    pedidas: int | None, config_sitegis: dict[str, Any], notificar_fn: Callable[[str], None]
+) -> int:
+    """Consultas simultáneas entre 1 y 4; 1 si no se configuró o el valor no es un entero."""
+    valor = pedidas if pedidas is not None else config_sitegis.get("simultaneas")
+    if valor is None or str(valor).strip() == "":
+        return MIN_SIMULTANEAS
+    try:
+        numero = int(str(valor).strip())
+    except ValueError:
+        notificar_fn("sitegis.simultaneas no es un número entero; se usa 1.")
+        return MIN_SIMULTANEAS
+    acotado = min(MAX_SIMULTANEAS, max(MIN_SIMULTANEAS, numero))
+    if acotado != numero:
+        notificar_fn(f"sitegis.simultaneas fuera del rango 1-4; se usa {acotado}.")
+    return acotado
+
+
+def es_navegador_cerrado(exc: BaseException) -> bool:
+    """Indica si el error se debe a que se cerró la pestaña o Chrome."""
+    if isinstance(exc, NavegadorCerrado) or type(exc).__name__ == "TargetClosedError":
+        return True
+    mensaje = str(exc)
+    return any(
+        texto in mensaje
+        for texto in ("Target page, context or browser has been closed", "Target closed", "TargetClosedError")
+    )
+
+
+def motivo_seguro(exc: BaseException) -> str:
+    """Motivo apto para el CSV y los avisos: nunca repite texto desconocido ni URLs."""
+    mensaje = str(exc)
+    if "HTTP_ERROR:" in mensaje:
+        mensaje = mensaje[mensaje.index("HTTP_ERROR:") :]
+    elif not isinstance(exc, (SesionSiteGisVencidaError, ErrorTransitorioSiteGis)):
+        return type(exc).__name__
+    # Tampoco direcciones sin protocolo (//servidor/...)
+    return re.sub(r"(?<!:)//[^\s/]+", "//<servidor>", sanear_mensaje(mensaje))
 
 
 def limpiar_id_ficha(valor: Any) -> str:
@@ -198,16 +311,78 @@ def clasificar_error_evaluacion(exc: Exception) -> Exception:
     if isinstance(exc, (SesionSiteGisVencidaError, ErrorTransitorioSiteGis)):
         return exc
 
+    if es_navegador_cerrado(exc):
+        return NavegadorCerrado(MENSAJE_CHROME_CERRADO)
+
     msg = str(exc)
     if "SESION_VENCIDA:" in msg:
         return SesionSiteGisVencidaError(msg.split("SESION_VENCIDA:", 1)[1].strip())
-    if "TRANSITORIO:" in msg or "Timeout" in msg or "Target page" in msg or "Execution context" in msg:
+    if "TRANSITORIO:" in msg or "Timeout" in msg or "Execution context" in msg:
         return ErrorTransitorioSiteGis(msg.split("TRANSITORIO:", 1)[-1].strip())
     return exc
 
 
+# Consulta /client. Los errores llevan textos fijos: nunca fragmentos de la respuesta.
+JS_PEDIR_CLIENT = """
+    const recortar = (r) => {
+        if (!r || typeof r !== "object") return null;
+        const limpio = {};
+        for (const campo of %s) {
+            if (campo in r) limpio[campo] = r[campo];
+        }
+        return limpio;
+    };
+
+    const pedirClient = async (search, searchLogic, limit) => {
+        const payload = { cmd: "get", selected: [], limit, offset: 0, search, searchLogic };
+
+        let respClient, bufferClient;
+        try {
+            respClient = await fetch("/client", {
+                method: "POST",
+                credentials: "include",
+                headers: {
+                    "accept": "text/plain, */*; q=0.01",
+                    "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+                    "x-requested-with": "XMLHttpRequest"
+                },
+                body: "request=" + encodeURIComponent(JSON.stringify(payload)),
+                signal: AbortSignal.timeout(30000)
+            });
+            bufferClient = await respClient.arrayBuffer();
+        } catch (e) {
+            throw new Error("TRANSITORIO: /client sin respuesta (red o timeout)");
+        }
+
+        if (respClient.status === 401 || respClient.status === 403) {
+            throw new Error(`SESION_VENCIDA: HTTP ${respClient.status} en /client`);
+        }
+        if (respClient.status === 429 || respClient.status >= 500) {
+            throw new Error(`TRANSITORIO: HTTP ${respClient.status} en /client`);
+        }
+        if (!respClient.ok) {
+            throw new Error(`HTTP_ERROR: HTTP ${respClient.status} en /client`);
+        }
+
+        let textoClient = new TextDecoder("utf-8").decode(bufferClient);
+        if (textoClient.includes("\\uFFFD")) {
+            textoClient = new TextDecoder("windows-1252").decode(bufferClient);
+        }
+
+        if (/^\\s*(?:<!doctype|<html\\b)/i.test(textoClient)) {
+            throw new Error("SESION_VENCIDA: /client devolvió HTML en lugar de JSON");
+        }
+
+        try {
+            return JSON.parse(textoClient);
+        } catch (e) {
+            throw new Error("SESION_VENCIDA: /client devolvió contenido no JSON");
+        }
+    };
+""" % (list(CAMPOS_CLIENT),)
+
 JS_CONSULTAR_CLIENTE_SITEGIS = """
-async (idCliente) => {
+async (idCliente, registrosPrevios) => {""" + JS_PEDIR_CLIENT + """
     const iframe = document.querySelector('iframe[name="mapa_iframe"]') || document.querySelector('iframe');
     if (!iframe || !iframe.contentWindow) {
         throw new Error("TRANSITORIO: No se encontró el iframe del mapa.");
@@ -270,55 +445,12 @@ async (idCliente) => {
         });
     });
 
-    // --- PASO 1: Consultar /client (con fallback de codificación y validación ADR 0002) ---
-    const payload = {
-        cmd: "get",
-        selected: [],
-        limit: 100,
-        offset: 0,
-        search: [{ field: "id", type: "text", operator: "is", value: idCliente }],
-        searchLogic: "AND"
-    };
+    // --- PASO 1: registros de /client (ya traídos por lote, o consulta individual) ---
+    const dataClient = registrosPrevios
+        ? { records: registrosPrevios }
+        : await pedirClient([{ field: "id", type: "text", operator: "is", value: idCliente }], "AND", 100);
 
-    const respClient = await fetch("/client", {
-        method: "POST",
-        credentials: "include",
-        headers: {
-            "accept": "text/plain, */*; q=0.01",
-            "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
-            "x-requested-with": "XMLHttpRequest"
-        },
-        body: "request=" + encodeURIComponent(JSON.stringify(payload))
-    });
-
-    if (respClient.status === 401 || respClient.status === 403) {
-        throw new Error(`SESION_VENCIDA: HTTP ${respClient.status} en /client`);
-    }
-    if (respClient.status === 429 || respClient.status >= 500) {
-        throw new Error(`TRANSITORIO: HTTP ${respClient.status} en /client`);
-    }
-    if (!respClient.ok) {
-        throw new Error(`HTTP_ERROR: HTTP ${respClient.status} en /client`);
-    }
-
-    const bufferClient = await respClient.arrayBuffer();
-    let textoClient = new TextDecoder("utf-8").decode(bufferClient);
-    if (textoClient.includes("\\uFFFD")) {
-        textoClient = new TextDecoder("windows-1252").decode(bufferClient);
-    }
-
-    if (/^\\s*(?:<!doctype|<html\\b)/i.test(textoClient)) {
-        throw new Error("SESION_VENCIDA: /client devolvió HTML en lugar de JSON");
-    }
-
-    let dataClient;
-    try {
-        dataClient = JSON.parse(textoClient);
-    } catch (e) {
-        throw new Error("SESION_VENCIDA: /client devolvió contenido no JSON");
-    }
-
-    const registrosRaw = Array.isArray(dataClient.records) ? dataClient.records : [];
+    const registrosRaw = (Array.isArray(dataClient.records) ? dataClient.records : []).map(recortar);
     const idObjetivo = String(idCliente).trim();
     const coincidentes = registrosRaw.filter(r => r && String(r.id ?? "").trim() === idObjetivo);
 
@@ -484,6 +616,61 @@ async (idCliente) => {
 """
 
 
+JS_CONSULTAR_LOTE_CLIENT = """
+async ({ids, limite}) => {""" + JS_PEDIR_CLIENT + """
+    const data = await pedirClient(
+        ids.map((v) => ({ field: "id", type: "text", operator: "is", value: v })), "OR", limite);
+    return {
+        status: data.status,
+        total: data.total,
+        records: Array.isArray(data.records) ? data.records.map(recortar) : null,
+    };
+}
+"""
+
+# Grupo con hasta N consultas a la vez. Al primer error nadie toma un ID nuevo: lo que falte
+# se resuelve desde Python, de a uno y con backoff.
+JS_CONSULTAR_GRUPO = """
+async ({ids, previos, simultaneas}) => {
+    const una = """ + JS_CONSULTAR_CLIENTE_SITEGIS.strip() + """;
+    const resultados = {};
+    let siguiente = 0;
+    let falla = "";
+    const trabajador = async () => {
+        while (!falla && siguiente < ids.length) {
+            const id = ids[siguiente++];
+            try {
+                resultados[id] = await una(id, previos[id]);
+            } catch (e) {
+                falla = String((e && e.message) || e);
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: simultaneas }, trabajador));
+    return { resultados, falla };
+}
+"""
+
+JS_MAPA_LISTO = """
+() => {
+    const iframe = document.querySelector('iframe[name="mapa_iframe"]') || document.querySelector('iframe');
+    const fw = iframe && iframe.contentWindow;
+    const areas = window.AREANAMES || (fw && fw.AREANAMES);
+    return Boolean(fw && fw.$ && fw.URLBASE && window.$ && areas && Object.keys(areas).length > 0);
+}
+"""
+
+
+def esperar_mapa_listo(pagina: Any, notificar_fn: Callable[[str], None] = print) -> None:
+    """Espera el iframe del mapa antes de la primera consulta; con sesión ya lista tarda poco."""
+    try:
+        pagina.wait_for_function(JS_MAPA_LISTO, timeout=TIMEOUT_MAPA_MS)
+    except Exception as exc:
+        if es_navegador_cerrado(exc):
+            raise NavegadorCerrado(MENSAJE_CHROME_CERRADO) from None
+        notificar_fn("El mapa de SiteGIS tardó en quedar listo; se intenta igual.")
+
+
 def verificar_mapa_listo_sitegis(pagina: Any) -> bool:
     """Comprueba que la sesión esté activa y que AREANAMES haya cargado en el mapa."""
     try:
@@ -525,12 +712,14 @@ def consultar_cliente_sitegis_con_resiliencia(
             return normalizar_resultado_sitegis(id_cliente, payload)
         except Exception as raw_exc:
             exc = clasificar_error_evaluacion(raw_exc)
+            if isinstance(exc, NavegadorCerrado):
+                raise exc from None
             if isinstance(exc, SesionSiteGisVencidaError):
                 if reauth_usados >= max_reauth:
                     raise exc
                 reauth_usados += 1
                 notificar_fn(
-                    f"Sesión de SiteGIS vencida al consultar {id_cliente}: {exc}. "
+                    f"Sesión de SiteGIS vencida al consultar {id_cliente}: {motivo_seguro(exc)}. "
                     "Renová la sesión en Chrome y reintento el mismo cliente..."
                 )
                 reautenticar()
@@ -544,7 +733,7 @@ def consultar_cliente_sitegis_con_resiliencia(
                 espera = base + max(0.0, jitter)
                 intento_transitorio += 1
                 notificar_fn(
-                    f"Error transitorio en {id_cliente}: {exc}. "
+                    f"Error transitorio en {id_cliente}: {motivo_seguro(exc)}. "
                     f"Reintentando en {espera:.2f}s ({intento_transitorio}/{len(backoff_delays)})..."
                 )
                 sleep_fn(espera)
@@ -573,9 +762,25 @@ def _ejecutar_sitegis_sobre_pagina(
     detenido_por_errores = False
     cancelado = False
     inicio = time.time()
+    metodo = resolver_metodo(opciones.metodo, config_sitegis, notificar_fn)
+    simultaneas = (
+        resolver_simultaneas(opciones.simultaneas, config_sitegis, notificar_fn)
+        if metodo == METODO_LOTE
+        else 1
+    )
+
+    def degradar(exc: Exception) -> None:
+        nonlocal simultaneas
+        if isinstance(exc, ErrorTransitorioSiteGis) and simultaneas > 1:
+            simultaneas = 1
+            notificar_fn("SiteGIS respondió con error o timeout: se sigue con 1 consulta a la vez.")
 
     def ejecutar_consulta(cid: str) -> dict[str, Any]:
-        return pagina.evaluate(JS_CONSULTAR_CLIENTE_SITEGIS, cid)
+        try:
+            return recortar_payload(pagina.evaluate(JS_CONSULTAR_CLIENTE_SITEGIS, cid))
+        except Exception as exc:
+            degradar(clasificar_error_evaluacion(exc))
+            raise
 
     def reautenticar() -> None:
         try:
@@ -594,29 +799,73 @@ def _ejecutar_sitegis_sobre_pagina(
             input_fn=input_fn,
             notificar_fn=notificar_fn,
         )
+        esperar_mapa_listo(pagina, notificar_fn)
 
-    for indice, id_cliente in enumerate(clientes, start=1):
-        if cancel_event is not None and cancel_event.is_set():
-            cancelado = True
-            break
-
+    def resolver_individual(id_cliente: str) -> tuple[dict[str, str], bool]:
+        """Consulta un cliente con reintentos. Devuelve (fila, hubo_error)."""
         try:
-            fila = consultar_cliente_sitegis_con_resiliencia(
+            return consultar_cliente_sitegis_con_resiliencia(
                 id_cliente,
                 ejecutar_consulta=ejecutar_consulta,
                 reautenticar=reautenticar,
                 backoff_delays=opciones.backoff_delays,
                 jitter_max=opciones.jitter_max,
                 notificar_fn=notificar_fn,
-            )
-            errores_seguidos = 0
+            ), False
         except Exception as exc:
-            motivo = str(exc).splitlines()[0][:120]
-            fila = construir_fila_mapa(
-                id_cliente,
-                estado=f"ERROR ({motivo})",
+            if es_navegador_cerrado(exc):
+                raise NavegadorCerrado(MENSAJE_CHROME_CERRADO) from None
+            return construir_fila_mapa(id_cliente, estado=f"ERROR ({motivo_seguro(exc)[:120]})"), True
+
+    def consultar_grupo(grupo: Sequence[str]) -> dict[str, dict[str, str]]:
+        """/client por lote y geometrías en paralelo. Lo que no salga limpio queda afuera."""
+        try:
+            respuesta = pagina.evaluate(
+                JS_CONSULTAR_LOTE_CLIENT, {"ids": list(grupo), "limite": LIMITE_REGISTROS_LOTE}
             )
-            errores_seguidos += 1
+            previos = agrupar_registros_lote(grupo, respuesta)
+            if not previos:
+                notificar_fn("La respuesta por lote no es confiable; el grupo se consulta de a uno.")
+                return {}
+            salida = pagina.evaluate(
+                JS_CONSULTAR_GRUPO,
+                {"ids": list(previos), "previos": previos, "simultaneas": simultaneas},
+            )
+            if salida.get("falla"):
+                degradar(clasificar_error_evaluacion(RuntimeError(salida["falla"])))
+            return {
+                cid: normalizar_resultado_sitegis(cid, recortar_payload(payload))
+                for cid, payload in salida["resultados"].items()
+            }
+        except Exception as raw_exc:
+            exc = clasificar_error_evaluacion(raw_exc)
+            if isinstance(exc, NavegadorCerrado):
+                raise exc from None
+            degradar(exc)
+            notificar_fn(f"Falló la consulta por lote ({motivo_seguro(exc)}); el grupo se consulta de a uno.")
+            return {}
+
+    def filas() -> Iterator[tuple[str, dict[str, str], bool]]:
+        if metodo != METODO_LOTE:
+            for cid in clientes:
+                yield (cid, *resolver_individual(cid))
+            return
+        for grupo in dividir_en_lotes(clientes, TAMANO_LOTE_CLIENT):
+            listas = consultar_grupo(grupo)
+            for cid in grupo:
+                if cid in listas:
+                    yield cid, listas[cid], False
+                else:
+                    yield (cid, *resolver_individual(cid))
+
+    pendientes = filas()
+    for indice in range(1, total + 1):
+        if cancel_event is not None and cancel_event.is_set():
+            cancelado = True
+            break
+
+        id_cliente, fila, hubo_error = next(pendientes)
+        errores_seguidos = errores_seguidos + 1 if hubo_error else 0
 
         if on_result is not None:
             on_result(fila)
@@ -654,7 +903,7 @@ def _ejecutar_sitegis_sobre_pagina(
             detenido_por_errores = True
             break
 
-        if opciones.pausa > 0 and indice < total:
+        if metodo == METODO_INDIVIDUAL and opciones.pausa > 0 and indice < total:
             time.sleep(opciones.pausa)
 
     return ResumenProcesamiento(
@@ -699,6 +948,7 @@ def procesar_sitegis(
                 input_fn=input_fn,
                 notificar_fn=notificar_fn,
             )
+            esperar_mapa_listo(pagina, notificar_fn)
             return _ejecutar_sitegis_sobre_pagina(
                 pagina,
                 lista_clientes,
@@ -725,6 +975,7 @@ def procesar_sitegis(
             input_fn=input_fn,
             notificar_fn=notificar_fn,
         )
+        esperar_mapa_listo(pagina, notificar_fn)
         return _ejecutar_sitegis_sobre_pagina(
             pagina,
             lista_clientes,
