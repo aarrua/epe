@@ -8,7 +8,9 @@
   "sitegis": {
     "url": "",
     "usuario": "",
-    "clave": ""
+    "clave": "",
+    "metodo": "",
+    "simultaneas": "1"
   },
   "cromo": {
     "url": ""

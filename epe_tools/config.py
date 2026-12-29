@@ -24,6 +24,8 @@ PLANTILLA_CONFIG: dict[str, dict[str, str]] = {
         "url": "",
         "usuario": "",
         "clave": "",
+        "metodo": "",
+        "simultaneas": "1",
     },
     "cromo": {
         "url": "",

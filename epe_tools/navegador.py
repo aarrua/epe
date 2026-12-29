@@ -42,6 +42,10 @@ SELECTORES_CAPTCHA_O_2FA = (
 )
 
 
+class NavegadorCerrado(RuntimeError):
+    """Se cerró Chrome: no tiene sentido seguir consultando ni reintentar."""
+
+
 class PerfilEnUso(RuntimeError):
     """Otra tarea de esta PC está usando el perfil de Chrome de la herramienta."""
 

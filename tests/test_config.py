@@ -31,7 +31,7 @@ class TestConfig(unittest.TestCase):
                 cfg,
                 {
                     "normalizer": {"url": "", "api_url": "", "usuario": "", "clave": ""},
-                    "sitegis": {"url": "", "usuario": "", "clave": ""},
+                    "sitegis": {"url": "", "usuario": "", "clave": "", "metodo": "", "simultaneas": "1"},
                     "cromo": {"url": ""},
                     "reportes": {"url": ""},
                     "coordinacion": {

@@ -4,7 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Cambiado
+- `epe_tools/sitegis.py`: nuevo método `lote`, ahora predeterminado tras compararlo con el anterior en datos reales (ADR `0014`): `/client` de a 50 clientes, consulta individual ante cualquier duda, sin pausa fija y con 1 a 4 consultas simultáneas (1 por defecto; baja a 1 ante 429, 5xx o timeout). El anterior sigue disponible como `individual`. Se elige con `sitegis.metodo` y `sitegis.simultaneas` en la configuración local, o con `--metodo-sitegis` y `--simultaneas` en `verificar_mapa.py`.
+
 ### Corregido
+- `epe_tools/sitegis.py`: el primer cliente de cada corrida fallaba porque el mapa todavía no estaba listo.
+- `epe_tools/sitegis.py`: al cerrar Chrome reintentaba cerca de un minuto. Ahora corta enseguida con un mensaje claro (`TargetClosedError`) y sin filas de error.
+- `epe_tools/sitegis.py`: los datos personales que devuelve `/client` ya no salen del navegador, y los mensajes de error no incluyen direcciones internas ni texto de las respuestas.
 - `epe_tools/reportes.py`: "Casos Calles" no cargaba si había sido el último reporte abierto, porque el portal ignora ese clic. Ahora se pasa antes por "Comparación de GIS vs BDT", se repite la secuencia una vez si no carga y se abre el menú lateral cuando el portal lo oculta.
 - `verificar.py`, `verificar_mapa.py`, `descargar_reportes.py` y la app: el Chrome de la herramienta se reserva mientras está en uso (`epe_tools/navegador.py`, `epe_tools/instancia.py`). Si ya hay una revisión o una descarga en esa PC, la segunda no arranca y lo informa, en lugar de chocar con el perfil abierto.
 - `epe_tools/coordinacion.py`: "Permission denied" en carpetas de red que niegan "escribir atributos". Ahí Windows no deja reabrir para escribir un archivo existente, así que el latido y la hora del servidor fallaban y el turno vencía. Ahora siempre se crea un archivo nuevo y se reemplaza. Los errores informan la operación y el código, sin rutas.

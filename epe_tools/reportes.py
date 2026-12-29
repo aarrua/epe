@@ -20,7 +20,7 @@ from typing import Any, Callable, Iterator, Sequence
 
 from epe_tools.config import obtener_directorio_datos_local
 from epe_tools.fuentes import leer_texto_con_fallback
-from epe_tools.navegador import SELECTOR_PASSWORD, abrir_sesion_chrome, preparar_sesion_pagina
+from epe_tools.navegador import SELECTOR_PASSWORD, NavegadorCerrado, abrir_sesion_chrome, preparar_sesion_pagina
 
 REPORTES_DIRNAME = "reportes"
 CASOS_CANONICOS = ("1", "2", "2.5", "3", "4", "5", "6", "7")
@@ -61,10 +61,6 @@ class ErrorReporteDefinitivo(ErrorReporte):
 
 class DescargaCancelada(RuntimeError):
     """El usuario pidió cancelar."""
-
-
-class NavegadorCerrado(RuntimeError):
-    """Chrome se cerró durante la descarga: no tiene sentido seguir con las demás sucursales."""
 
 
 # --------------------------------------------------------------------------------------
