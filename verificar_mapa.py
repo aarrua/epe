@@ -106,7 +106,7 @@ def construir_parser() -> argparse.ArgumentParser:
         "--metodo-sitegis",
         choices=METODOS,
         default=None,
-        help="'individual' (método anterior, por defecto) o 'lote'. Si se omite: sitegis.metodo.",
+        help="'lote' (por defecto) o 'individual' (método anterior). Si se omite: sitegis.metodo.",
     )
     parser.add_argument(
         "--simultaneas",

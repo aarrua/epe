@@ -12,7 +12,7 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
 - **Flujo App de escritorio (`app_escritorio.py`, `ADR 0011` y `0012`):** portal BIRT → un CSV por sucursal en `reportes\<semana ISO>\` → turno por (semana, sucursal, caso) en la carpeta compartida → Normalizer + SiteGIS + comparativa en `revisiones\...` → a la carpeta compartida van solo los conteos por decisión.
 - **Portal de reportes (`ADR 0013`):** ignora el clic en el último reporte abierto; por eso siempre se pasa antes por "Comparación de GIS vs BDT". Esa opción tiene su propio "Run report": no confundirlo con el de "Casos Calles".
 - **Catálogo de áreas y distritos (`epe_tools/catalogo.py`):** el completo, con identificadores internos, vive en `%LOCALAPPDATA%\EPE-Tools\catalogo\`; al repo va solo `epe_tools/datos/catalogo.json`, con nombres. Los nombres de área vienen cortados a unos 30 caracteres.
-- **SiteGIS por lote (`ADR 0014`):** método `lote` (`/client` de a 50, 1 a 4 consultas simultáneas). El predeterminado sigue siendo `individual` hasta validar `lote` sobre una sucursal con "no encontrado" y registros ambiguos. `/client` devuelve datos personales: del navegador solo salen los campos de `CAMPOS_CLIENT`.
+- **SiteGIS por lote (`ADR 0014`):** el predeterminado es `lote` (`/client` de a 50, 1 a 4 consultas simultáneas, 1 por defecto); el anterior queda como `individual`. Validado contra datos reales, sin casos "no encontrado" ni ambiguos disponibles. `/client` devuelve datos personales: del navegador solo salen los campos de `CAMPOS_CLIENT`.
 - **ID de cliente:** es texto. Los grandes clientes usan `dígitos-dígitos`; nunca convertir a número ni quitar el guion.
 - **Hallazgo real (`ADR 0006`):** el DOM (`i.normalizadoFont`) puede mostrar `"Cliente Normalizado"` cuando el campo real `estado` de la API es `"Sin datos"` (por `normalizado: "SI"`). Por eso `--modo api` es el modo principal y `--modo dom` queda solo como fallback.
 - **Nota de dominio (`ADR 0007`):** `sucursal`, `area`, `distrito` y `distrito_id` en `resultados.csv` provienen de la ficha administrativa de Normalizer y **no reemplazan** el chequeo geográfico en mapa de SiteGIS. En caso de conflicto de vinculación, ficha o estado incompleto, siempre se marca `REVISAR_*`.
@@ -32,7 +32,7 @@ Herramienta en Python + Playwright que audita clientes de EPE en **Normalizer** 
   - La coordinación con dos PCs por consola (bloqueo, corte brusco y vencimiento del turno).
   - La app con datos reales entre dos PCs (bloqueo con el alias de la otra, vista del resultado compartido y revisión en paralelo de otro caso).
 - No queda nada de la app pendiente de validar.
-- Rama `feature/velocidad_revision` (sin mergear): SiteGIS por lote. Falta correr la comparación contra datos reales, cambiar `METODO_POR_DEFECTO` si da idéntico y consultar la carga que admite el servidor.
+- Rama `feature/velocidad_revision` (sin mergear): SiteGIS por lote, ya predeterminado. Falta probar una revisión completa desde la app y consultar la carga que admite el servidor antes de subir las consultas simultáneas.
 - **Próximas ramas:** historial semanal en SQLite con borrado lógico y comparación entre semanas, dashboard, tipificación, `feature/calculo_altura`, `feature/normalizar` y versión web.
 
 ## Comandos
@@ -41,7 +41,7 @@ py verificar.py                                                                #
 py verificar.py --entrada hoja.csv --columna-id id                             # desde CSV de Google Sheets
 py verificar_mapa.py                                                           # Comparativa completa (Normalizer + SiteGIS)
 py verificar_mapa.py --normalizer-csv resultados.csv                           # Reusar CSV previo de Normalizer
-py verificar_mapa.py --metodo-sitegis lote --simultaneas 2                     # SiteGIS por lote (ADR 0014)
+py verificar_mapa.py --metodo-sitegis individual                               # método anterior de SiteGIS (ADR 0014)
 py verificar_mapa.py --solo-sitegis                                            # Solo SiteGIS (resultados_mapa.csv)
 py app_escritorio.py                                                           # App de escritorio (o iniciar_app.bat)
 py descargar_reportes.py --todas                                               # Descargar los reportes de la semana

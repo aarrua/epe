@@ -64,9 +64,10 @@ class TestReglasDelLote(unittest.TestCase):
 
     def test_configuracion_de_metodo_y_simultaneas(self) -> None:
         avisos: list[str] = []
-        self.assertEqual(resolver_metodo(None, {}, avisos.append), "individual")
-        self.assertEqual(resolver_metodo(None, {"metodo": " Lote "}, avisos.append), "lote")
+        self.assertEqual(resolver_metodo(None, {}, avisos.append), "lote")
+        self.assertEqual(resolver_metodo(None, {"metodo": " Individual "}, avisos.append), "individual")
         self.assertEqual(resolver_metodo("individual", {"metodo": "lote"}, avisos.append), "individual")
+        self.assertEqual(sitegis.METODO_POR_DEFECTO, "lote")
         self.assertEqual(resolver_simultaneas(None, {}, avisos.append), 1)
         self.assertEqual(resolver_simultaneas(None, {"simultaneas": "3"}, avisos.append), 3)
         self.assertEqual(resolver_simultaneas(2, {"simultaneas": "4"}, avisos.append), 2)
@@ -74,7 +75,7 @@ class TestReglasDelLote(unittest.TestCase):
         self.assertEqual(resolver_simultaneas(None, {"simultaneas": "20"}, avisos.append), 4)
         self.assertEqual(resolver_simultaneas(None, {"simultaneas": "0"}, avisos.append), 1)
         self.assertEqual(resolver_simultaneas(None, {"simultaneas": "valor-raro"}, avisos.append), 1)
-        self.assertEqual(resolver_metodo(None, {"metodo": "valor-raro"}, avisos.append), "individual")
+        self.assertEqual(resolver_metodo(None, {"metodo": "valor-raro"}, avisos.append), "lote")
         self.assertNotIn("valor-raro", " ".join(avisos))
 
     def test_chrome_cerrado_no_es_transitorio(self) -> None:

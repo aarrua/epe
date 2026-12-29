@@ -5,7 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Cambiado
-- `epe_tools/sitegis.py`: nuevo método `lote`, opcional hasta validarlo (ADR `0014`): `/client` de a 50 clientes, consulta individual ante cualquier duda, sin pausa fija y con 1 a 4 consultas simultáneas (1 por defecto; baja a 1 ante 429, 5xx o timeout). Se elige con `sitegis.metodo` y `sitegis.simultaneas` en la configuración local, o con `--metodo-sitegis` y `--simultaneas` en `verificar_mapa.py`.
+- `epe_tools/sitegis.py`: nuevo método `lote`, ahora predeterminado tras compararlo con el anterior en datos reales (ADR `0014`): `/client` de a 50 clientes, consulta individual ante cualquier duda, sin pausa fija y con 1 a 4 consultas simultáneas (1 por defecto; baja a 1 ante 429, 5xx o timeout). El anterior sigue disponible como `individual`. Se elige con `sitegis.metodo` y `sitegis.simultaneas` en la configuración local, o con `--metodo-sitegis` y `--simultaneas` en `verificar_mapa.py`.
 
 ### Corregido
 - `epe_tools/sitegis.py`: el primer cliente de cada corrida fallaba porque el mapa todavía no estaba listo.

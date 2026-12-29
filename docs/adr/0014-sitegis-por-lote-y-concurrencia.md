@@ -1,6 +1,6 @@
 # ADR 0014: SiteGIS por lote y concurrencia acotada
 
-- Estado: Aceptado. El método "lote" queda como opción hasta validarlo contra datos reales.
+- Estado: Aceptado. Validado contra datos reales; "lote" es el método predeterminado.
 - Fecha: 2026-12-29
 
 ## Contexto
@@ -15,8 +15,19 @@ SiteGIS ya se consultaba por peticiones internas desde la página: `POST /client
 4. **1 consulta simultánea por defecto, configurable de 1 a 4** (`sitegis.simultaneas` o `--simultaneas`). Es un servidor interno que usan otras personas y 7 PCs.
 5. **Ante 429, 5xx o timeout se baja a 1** por el resto de la corrida. Lo que no se pudo leer en ese grupo se consulta de a uno, con la espera creciente de siempre.
 6. **Los datos personales no salen del navegador.** `/client` devuelve, entre otros, teléfonos y correo: cada registro se recorta a los campos que alimentan las 14 columnas, en los dos métodos. Los mensajes de error usan textos propios, sin fragmentos de respuestas ni direcciones.
-7. **El método anterior sigue disponible y es el predeterminado** (`sitegis.metodo` o `--metodo-sitegis`: `individual` o `lote`). Se cambia el predeterminado cuando la comparación sobre una sucursal con "no encontrado" y registros ambiguos dé filas y decisiones idénticas.
+7. **`lote` es el método predeterminado y el anterior sigue disponible** (`sitegis.metodo` o `--metodo-sitegis`: `lote` o `individual`).
 8. **Se espera a que el mapa esté listo** antes de la primera consulta, y **si se cierra Chrome se corta enseguida**, sin reintentos ni filas de error.
+
+## Validación (2026-12-29, semana 2026-W53)
+Comparación de solo lectura de los dos métodos con Normalizer y SiteGIS reales:
+
+- **Muestra de 300 clientes de una sucursal** (258 vinculados y 42 desvinculados), con 1 y 2 consultas simultáneas: 0 filas distintas en las 14 columnas y 0 decisiones distintas.
+- **Búsqueda de casos raros en 13 sucursales** (85.306 clientes, 1.713 grupos, todas menos Rosario Norte): 0 grupos salteados por respuestas dudosas, 0 no encontrados, 0 ambiguos y 0 sin leer.
+- **El único "no encontrado" de las revisiones guardadas** (semana anterior) hoy figura desvinculado con los dos métodos, con las 14 columnas iguales.
+
+**Lo que no se pudo comprobar con datos reales:** no hay hoy registros ambiguos ni clientes no encontrados. Están cubiertos solo por las pruebas con un SiteGIS falso. El riesgo es acotado: un ID que no vuelve en el lote se consulta individualmente antes de marcarlo, y los registros del lote pasan por la misma regla que los individuales. Tampoco se probó con el servidor real la baja a 1 consulta ante un error.
+
+Si aparece una diferencia, se vuelve al método anterior con `sitegis.metodo: "individual"`.
 
 ## Alternativas descartadas
 - **Traer las geometrías por lote con `/db/objects/`:** tardó 23 s para 163 objetos, bastante más que buscar de a uno.
@@ -25,6 +36,6 @@ SiteGIS ya se consultaba por peticiones internas desde la página: `POST /client
 - **4 simultáneas por defecto:** más rápido, pero multiplica la carga sin saber cuánto aguanta el servidor.
 
 ## Consecuencias
-- En muestras chicas de una sucursal, el método por lote rindió entre 1.700 y 1.860 clientes por minuto con 1 consulta y entre 2.300 y 3.500 con 2, contra unos 344 del anterior. Son proyecciones: dependen de la proporción de vinculados y de la carga del servidor.
+- En la comparación real (300 clientes, 86 % vinculados, incluida la carga de la página) rindió unos 890 clientes por minuto con 1 consulta y 1.400 con 2, contra unos 270 del anterior. Las mediciones preliminares, con menos vinculados, habían dado más: la velocidad depende de esa proporción y de la carga del servidor.
 - Con 1 simultánea, cada PC pasa de unas 13 a unas 36 peticiones por segundo. Falta confirmar la capacidad con quien administra SiteGIS.
 - Al cancelar, lo ya traído del grupo en curso (hasta 50 clientes) no se guarda y se vuelve a consultar al retomar.

@@ -177,7 +177,7 @@ La primera vez que se ejecuta pide por consola (con `getpass` para la clave) la 
 
 ### 1. Modos de ejecución
 
-Comparativa completa (ejecuta Normalizer en lotes + SiteGIS secuencial + cruce final):
+Comparativa completa (ejecuta Normalizer en lotes + SiteGIS por lote + cruce final):
 
 py verificar_mapa.py
 py verificar_mapa.py --entrada hoja_sheets.csv --columna-id id_cliente --caso 2.5
@@ -213,8 +213,8 @@ Flags principales de `verificar_mapa.py`:
 | `--solo-sitegis` | Ejecuta únicamente SiteGIS sin cruzar con Normalizer | Desactivado |
 | `--modo-normalizer` | `api` o `dom` para la etapa Normalizer | `api` |
 | `--lote` | Tamaño de lote para Normalizer (`api`) | `50` |
-| `--pausa` | Pausa en segundos entre lotes de Normalizer y entre consultas SiteGIS del método `individual` | `0.1` |
-| `--metodo-sitegis` | `individual` o `lote` (`/client` de a 50, sin pausa; ver ADR 0014). Si se omite: `sitegis.metodo` | `individual` |
+| `--pausa` | Pausa en segundos entre lotes de Normalizer y entre consultas SiteGIS (solo método `individual`) | `0.1` |
+| `--metodo-sitegis` | `lote` (`/client` de a 50, sin pausa; ver ADR 0014) o `individual` (método anterior). Si se omite: `sitegis.metodo` | `lote` |
 | `--simultaneas` | Consultas simultáneas del método `lote`, de 1 a 4. Si se omite: `sitegis.simultaneas` | `1` |
 | `--max-errores` | Freno automático tras N errores seguidos | `5` |
 | `--limite` | Máximo de clientes pendientes por etapa | `0` (todos) |
